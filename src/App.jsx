@@ -6956,6 +6956,8 @@ function PlatformOverviewPage({
                     { nextStep: firstRealOnboardingLaunchRecord.nextStep }
                   )
                 : null;
+              const candidateCommerce =
+                firstRealOnboardingCandidate.commerce || getDemoRequestCommerceSnapshot(firstRealOnboardingCandidate.request);
 
               return (
                 <article className="platform-priority-hero readiness-almost_ready">
@@ -6987,7 +6989,7 @@ function PlatformOverviewPage({
                   </div>
                   <div>
                     <span>Email owner</span>
-                    <strong>{firstRealOnboardingCandidate.activation.commerce.ownerEmail || "Не указан"}</strong>
+                    <strong>{candidateCommerce.ownerEmail || "Не указан"}</strong>
                   </div>
                   <div>
                     <span>Следующий шаг</span>
@@ -7073,7 +7075,7 @@ function PlatformOverviewPage({
                       disabled={demoRequestSavingId === firstRealOnboardingCandidate.request.id}
                       onClick={() => createCompanyFromDemoRequest(firstRealOnboardingCandidate.request.id)}
                     >
-                      {String(firstRealOnboardingCandidate.activation.commerce.billing || "").toLowerCase() === "free_month"
+                      {String(candidateCommerce.billing || "").toLowerCase() === "free_month"
                         ? "Быстрый free month"
                         : "Создать компанию"}
                     </button>
@@ -7442,6 +7444,9 @@ function PlatformOverviewPage({
               <div className="platform-close-queue-grid">
                 {realOnboardingQueueRows.map((item) => {
                   const primaryPaidAction = item.company ? getPrimaryPaidActionConfig(item) : null;
+                  const queueCommerce = item.activation?.commerce || getDemoRequestCommerceSnapshot(item.request);
+                  const queueActivationStage = item.activation?.stage || "ready_check";
+                  const queueBillingLabel = item.activation?.billingPeriodLabel || formatDemoBillingPeriod(queueCommerce.billing);
 
                   return (
                     <article key={`${item.request.id}-real-onboarding`} className="platform-close-queue-card queue-fresh">
@@ -7463,7 +7468,7 @@ function PlatformOverviewPage({
                         <div className="platform-close-queue-row">
                           <div>
                             <strong>Email owner</strong>
-                            <span>{item.activation.commerce.ownerEmail || item.company?.owner_email || item.company?.contact_email || "Не указан"}</span>
+                            <span>{queueCommerce.ownerEmail || item.company?.owner_email || item.company?.contact_email || "Не указан"}</span>
                           </div>
                         </div>
                         <div className="platform-close-queue-row">
@@ -7475,7 +7480,7 @@ function PlatformOverviewPage({
                         <div className="platform-close-queue-row">
                           <div>
                             <strong>Handoff</strong>
-                            <span>{formatActivationStage(item.activation.stage)}</span>
+                            <span>{formatActivationStage(queueActivationStage)}</span>
                           </div>
                         </div>
                         <div className="platform-close-queue-row">
@@ -7503,7 +7508,7 @@ function PlatformOverviewPage({
                         <div className="platform-close-queue-row">
                           <div>
                             <strong>Пакет / запуск</strong>
-                            <span>{formatStorefrontPlanLabel(item.activation.commerce.plan)} · {item.activation.billingPeriodLabel}</span>
+                            <span>{formatStorefrontPlanLabel(queueCommerce.plan)} · {queueBillingLabel}</span>
                           </div>
                         </div>
                         {item.company ? (
@@ -7565,7 +7570,7 @@ function PlatformOverviewPage({
                             disabled={demoRequestSavingId === item.request.id}
                             onClick={() => createCompanyFromDemoRequest(item.request.id)}
                             >
-                              {String(item.activation.commerce.billing || "").toLowerCase() === "free_month"
+                              {String(queueCommerce.billing || "").toLowerCase() === "free_month"
                                 ? "Быстрый free month"
                                 : "Создать компанию"}
                           </button>
