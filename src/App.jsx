@@ -2404,6 +2404,20 @@ function PublicCompanyPage() {
   const averageRating = reviews.length
     ? (reviews.reduce((total, review) => total + Number(review.rating || 0), 0) / reviews.length).toFixed(1)
     : "";
+  const companyLocation = company?.location || "Локация уточняется";
+  const contactItems = [
+    { label: "Локация", value: companyLocation, action: null },
+    {
+      label: "Телефон",
+      value: company.contact_phone || "Телефон уточняется",
+      action: company.contact_phone ? { href: `tel:${company.contact_phone}`, label: "Позвонить" } : null
+    },
+    {
+      label: "Почта",
+      value: company.contact_email || "Почта уточняется",
+      action: company.contact_email ? { href: `mailto:${company.contact_email}`, label: "Написать" } : null
+    }
+  ];
 
   return (
     <div className="public-shell">
@@ -2455,6 +2469,30 @@ function PublicCompanyPage() {
                 <strong>Повторный визит</strong>
                 <span>Команда не теряет клиента после выдачи.</span>
               </article>
+            </section>
+
+            <section className="surface-card">
+              <div className="section-title">
+                <div>
+                  <span className="eyebrow">Контакты</span>
+                  <h2>Как связаться и где находится сервис</h2>
+                </div>
+              </div>
+              <div className="public-company-contact-grid">
+                {contactItems.map((item) => (
+                  <article key={item.label} className="public-company-contact-card">
+                    <span>{item.label}</span>
+                    <strong>{item.value}</strong>
+                    {item.action ? (
+                      <a href={item.action.href} className="button button-outline">
+                        {item.action.label}
+                      </a>
+                    ) : (
+                      <span className="public-company-contact-note">Команда уточнит детали после заявки.</span>
+                    )}
+                  </article>
+                ))}
+              </div>
             </section>
 
             <section className="surface-card">

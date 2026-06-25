@@ -4705,6 +4705,7 @@ textarea {
 }
 
 .public-company-strip,
+.public-company-contact-grid,
 .public-service-grid,
 .public-review-grid {
   display: grid;
@@ -4713,6 +4714,7 @@ textarea {
 }
 
 .public-company-strip article,
+.public-company-contact-card,
 .public-service-card,
 .public-review-card,
 .public-review-thanks {
@@ -4725,6 +4727,7 @@ textarea {
 }
 
 .public-company-strip strong,
+.public-company-contact-card strong,
 .public-service-card strong,
 .public-review-card strong,
 .public-review-thanks strong {
@@ -4733,6 +4736,7 @@ textarea {
 }
 
 .public-company-strip span,
+.public-company-contact-card span,
 .public-service-card span,
 .public-review-card p,
 .public-review-card small,
@@ -4740,6 +4744,15 @@ textarea {
   margin: 0;
   color: var(--muted);
   line-height: 1.6;
+}
+
+.public-company-contact-card {
+  align-content: flex-start;
+}
+
+.public-company-contact-note {
+  font-size: 0.88rem;
+  font-weight: 700;
 }
 
 .public-review-form {
