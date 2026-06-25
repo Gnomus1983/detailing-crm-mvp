@@ -23,7 +23,23 @@ const env = {
   ...fileEnv,
   ...process.env
 };
-const configuredPublicCompanySlug = env.VITE_PUBLIC_COMPANY_SLUG?.trim() || "";
+
+function resolveCliCompanySlug(argv) {
+  const slugArg = argv.find((entry) => entry.startsWith("--company-slug="));
+  if (slugArg) {
+    return slugArg.slice("--company-slug=".length).trim();
+  }
+
+  const slugIndex = argv.findIndex((entry) => entry === "--company-slug");
+  if (slugIndex >= 0) {
+    return (argv[slugIndex + 1] || "").trim();
+  }
+
+  return "";
+}
+
+const cliCompanySlug = resolveCliCompanySlug(process.argv.slice(2));
+const configuredPublicCompanySlug = cliCompanySlug || env.COMPANY_SLUG?.trim() || env.VITE_PUBLIC_COMPANY_SLUG?.trim() || "";
 
 const supabase = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -114,7 +130,9 @@ async function main() {
   const publicCompanySlug = configuredPublicCompanySlug;
 
   if (!publicCompanySlug) {
-    throw new Error("VITE_PUBLIC_COMPANY_SLUG is required for public-flow-check. Automatic fallback to the first active company is no longer allowed.");
+    throw new Error(
+      "Set an explicit company slug for public-flow-check via --company-slug=your-slug, COMPANY_SLUG, or VITE_PUBLIC_COMPANY_SLUG. Automatic fallback to the first active company is not allowed."
+    );
   }
 
   const { data: company, error: companyError } = await supabase
