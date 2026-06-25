@@ -2409,13 +2409,13 @@ function PublicCompanyPage() {
     { label: "Локация", value: companyLocation, action: null },
     {
       label: "Телефон",
-      value: company.contact_phone || "Телефон уточняется",
-      action: company.contact_phone ? { href: `tel:${company.contact_phone}`, label: "Позвонить" } : null
+      value: company?.contact_phone || "Телефон уточняется",
+      action: company?.contact_phone ? { href: `tel:${company.contact_phone}`, label: "Позвонить" } : null
     },
     {
       label: "Почта",
-      value: company.contact_email || "Почта уточняется",
-      action: company.contact_email ? { href: `mailto:${company.contact_email}`, label: "Написать" } : null
+      value: company?.contact_email || "Почта уточняется",
+      action: company?.contact_email ? { href: `mailto:${company.contact_email}`, label: "Написать" } : null
     }
   ];
 
