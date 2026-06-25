@@ -183,4 +183,4 @@ grant execute on function public.get_my_active_lead() to authenticated;
 grant execute on function public.get_my_lead_events(uuid) to authenticated;
 grant execute on function public.get_my_lead_attachments(uuid) to authenticated;
 
-commit;
+commit;;

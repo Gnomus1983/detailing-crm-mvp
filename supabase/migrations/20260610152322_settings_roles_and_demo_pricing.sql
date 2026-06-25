@@ -64,4 +64,4 @@ from (
     ('Polizare + Ceramica', 6000::numeric, 480),
     ('Consultatie coating ceramic', 300::numeric, 30)
 ) as source(name, base_price, duration_minutes)
-where public.services.name = source.name;
+where public.services.name = source.name;;

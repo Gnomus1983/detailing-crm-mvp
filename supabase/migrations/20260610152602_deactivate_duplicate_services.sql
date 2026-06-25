@@ -13,4 +13,4 @@ where id in (
   select id
   from ranked_services
   where rn > 1
-);
+);;
