@@ -11,9 +11,9 @@ Current real focus:
 
 Current live onboarding checkpoint:
 - first non-demo owner lead is already in creator flow
-- it is already moved from `company missing` into `launch prep`
-- next exact step is no longer `create company`, but:
-  `connect manager or master in company_members`
+- it is already moved from `company missing` into `manual billing`
+- next exact step is now:
+  `prepare manual billing and owner payment pack`
 
 Current target path:
 - public company page -> request -> CRM -> assign master -> photo -> client status -> payment -> delivered -> review -> repeat visit
@@ -55,8 +55,8 @@ Current target path:
 - [x] trial subscription created
 - [x] owner access created
 - [x] service pack created
-- [x] real onboarding queue moved from `company missing` to `launch prep`
-- [ ] manager or master starter access created
+- [x] owner-first free-month launch allowed without blocking on manager/master
+- [x] real onboarding queue moved from `company missing` to `manual billing`
 - [ ] commercial move from trial to paid close
 
 ## Step-By-Step Working Order
@@ -150,7 +150,7 @@ Current target path:
 - [x] Create one real owner lead through creator/platform
 - [x] Convert lead into company
 - [x] Activate company
-- [ ] Complete starter access for manager/master
+- [x] Allow owner-first free-month launch without blocking on manager/master
 - [ ] Send manual billing
 - [ ] Confirm payment
 - [ ] Confirm active company with working team/services/access

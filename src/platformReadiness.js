@@ -302,6 +302,11 @@ export function getCompanyGoLiveChecklist(company, subscription, activationState
   const trialDaysLeft = getDaysUntil(subscription?.trial_ends_at);
   const renewDaysLeft = getDaysUntil(subscription?.renews_at);
   const billingStatus = subscription?.billing_status || "";
+  const billingPeriod = String(activationState?.commerce?.billing || "").trim().toLowerCase();
+  const requestedRole = String(activationState?.commerce?.role || "").trim().toLowerCase();
+  const rawTeamSize = Number(activationState?.commerce?.teamSize || 0);
+  const teamSize = Number.isFinite(rawTeamSize) ? rawTeamSize : 0;
+  const ownerFirstLaunch = billingPeriod === "free_month" && teamSize <= 1 && !["manager", "detailer", "master"].includes(requestedRole);
   const items = [
     {
       key: "company_status",
@@ -315,9 +320,11 @@ export function getCompanyGoLiveChecklist(company, subscription, activationState
     },
     {
       key: "members",
-      done: Number(company?.active_staff_members_count || 0) > 0,
+      done: ownerFirstLaunch || Number(company?.active_staff_members_count || 0) > 0,
       label:
-        Number(company?.active_staff_members_count || 0) > 0
+        ownerFirstLaunch
+          ? "Owner-first launch допустим без manager/master на первом шаге"
+          : Number(company?.active_staff_members_count || 0) > 0
           ? "Команда подключена"
           : "Подключить manager или master в company_members"
     },
@@ -468,6 +475,11 @@ export function getCompanyQaRecord({ company, subscription, activation = null })
   const activeStaffMembersCount = Number(company.active_staff_members_count || 0);
   const trialDaysLeft = getDaysUntil(subscription?.trial_ends_at);
   const renewDaysLeft = getDaysUntil(subscription?.renews_at);
+  const billingPeriod = String(activation?.commerce?.billing || "").trim().toLowerCase();
+  const requestedRole = String(activation?.commerce?.role || "").trim().toLowerCase();
+  const rawTeamSize = Number(activation?.commerce?.teamSize || 0);
+  const teamSize = Number.isFinite(rawTeamSize) ? rawTeamSize : 0;
+  const ownerFirstLaunch = billingPeriod === "free_month" && teamSize <= 1 && !["manager", "detailer", "master"].includes(requestedRole);
   const issues = [];
   let severityScore = 0;
 
@@ -481,7 +493,7 @@ export function getCompanyQaRecord({ company, subscription, activation = null })
     severityScore += 3;
   }
 
-  if (company.status === "active" && activeStaffMembersCount === 0) {
+  if (company.status === "active" && activeStaffMembersCount === 0 && !ownerFirstLaunch) {
     issues.push("Active company без manager/master в company_members");
     severityScore += 3;
   }

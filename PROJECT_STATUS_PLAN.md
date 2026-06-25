@@ -22,9 +22,10 @@ Current practical focus:
 
 Current onboarding checkpoint:
 - one non-demo owner lead is already created in creator flow
-- that lead is already moved from `company missing` to `launch prep`
+- that lead is already moved from `company missing` to `manual billing`
 - company, trial, owner access, and service pack are already present
-- current remaining blocker is no longer company creation, but missing `manager / master` access plus trial-to-paid close later
+- current remaining blocker is no longer company creation or starter team access
+- current remaining blocker is now only commercial close: `trial -> manual/paid`
 
 We are not currently focused on:
 - another storefront redesign
@@ -68,12 +69,16 @@ Verified on creator/platform flow:
 - `platform:real-onboarding` now shows this lead in `Launch prep`
 
 Current remaining onboarding blockers:
-- connect `manager` or `master` into `company_members`
-- later move trial into paid close when commercial step starts
+- move trial into paid close when commercial step starts
 
 Observed operational blocker during this pass:
 - creator-side auth signup hit Supabase email rate limiting while trying to auto-create extra starter accounts
 - because of that, owner was created, but manager/master auto-creation did not finish in the same pass
+
+Applied product fix after that finding:
+- owner-first `free_month` onboarding is now treated as a valid first launch mode
+- creator flow no longer treats missing `manager/master` as a blocking condition for that first owner-first launch
+- readiness now moves such companies into commercial close instead of keeping them stuck in launch prep
 
 ## What Is Already Done
 
@@ -159,7 +164,7 @@ Must match on:
 
 - [x] create real owner lead
 - [x] convert into company
-- [ ] complete starter access for manager/master
+- [x] allow owner-first free-month launch without blocking on manager/master
 - [ ] send manual billing
 - [ ] confirm payment
 - [ ] leave company active with team/services/access ready

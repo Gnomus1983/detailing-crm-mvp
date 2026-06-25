@@ -2034,12 +2034,13 @@ function resolveRequestStarterRoles(request, commerceSnapshot = {}, billingPerio
   const rawTeamSize = Number(commerceSnapshot.teamSize || request?.employees_count || 0);
   const teamSize = Number.isFinite(rawTeamSize) ? rawTeamSize : 0;
   const roles = new Set(["owner"]);
+  const ownerFirstLaunch = billingPeriod === "free_month" && Number(teamSize || 0) <= 1;
 
-  if (billingPeriod === "free_month" || teamSize >= 2 || requestedRole === "manager") {
+  if (!ownerFirstLaunch && (teamSize >= 2 || requestedRole === "manager")) {
     roles.add("manager");
   }
 
-  if (billingPeriod === "free_month" || teamSize >= 3 || requestedRole === "detailer" || requestedRole === "master") {
+  if (!ownerFirstLaunch && (teamSize >= 3 || requestedRole === "detailer" || requestedRole === "master")) {
     roles.add("detailer");
   }
 
