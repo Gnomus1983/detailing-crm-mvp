@@ -6,7 +6,7 @@ Current stage:
 - sellable web MVP + storefront + partial SaaS foundation
 
 Current real focus:
-- prove one clean end-to-end path before the first real paying client
+- move from the proven demo path into first real owner onboarding
 - not another redesign, not another wide feature branch
 
 Current target path:
@@ -24,6 +24,21 @@ Current target path:
 - owner / manager / master flows are already materially assembled
 - photo / master / status / partial payment path has already been largely fixed
 - demo cleanup was already done without deleting the core profiles/logins
+- one live path is now proven end-to-end:
+  `company page -> request -> CRM -> assign master -> photo -> client status -> payment -> delivered -> review -> repeat visit`
+
+## Latest Live Verification - 2026-06-25
+
+- [x] public company page opens
+- [x] live request creates a real lead
+- [x] lead appears in CRM
+- [x] master assignment reaches client status payload
+- [x] before / after photos reach client status payload
+- [x] payment reached `partial` and then `paid`
+- [x] delivered state verified
+- [x] review saved through public review function
+- [x] review is available for public company page rendering
+- [x] repeat visit follow-up saved on the live lead
 
 ## Step-By-Step Working Order
 
@@ -40,22 +55,22 @@ Current target path:
 
 ### Block 2. Fresh Request From Zero
 
-- [ ] Create one new clean test request
-- [ ] Verify lead is created
-- [ ] Verify client is created
-- [ ] Verify request card is created in CRM
-- [ ] Verify status token is created
-- [ ] Verify client status link opens correctly
+- [x] Create one new clean test request
+- [x] Verify lead is created
+- [x] Verify client is created
+- [x] Verify request card is created in CRM
+- [x] Verify status token is created
+- [x] Verify client status link opens correctly
 
 ### Block 3. Full Working Path Of One Request
 
-- [ ] Verify `new`
-- [ ] Verify `accepted`
-- [ ] Verify `inspection / agreement`
-- [ ] Verify `scheduled / waiting client`
-- [ ] Verify `in work`
-- [ ] Verify `ready for pickup`
-- [ ] Verify `delivered`
+- [x] Verify `new`
+- [x] Verify `accepted`
+- [x] Verify `inspection / agreement`
+- [x] Verify `scheduled / waiting client`
+- [x] Verify `in work`
+- [x] Verify `ready for pickup`
+- [x] Verify `delivered`
 
 ### Block 4. Cross-Surface Consistency
 
@@ -68,13 +83,13 @@ Current target path:
 
 ### Block 5. Operational Data On The Request
 
-- [ ] Verify master assignment works and is visible to client
-- [ ] Verify service is visible everywhere it should be
-- [ ] Verify amount is visible everywhere it should be
-- [ ] Verify payment save works reliably
-- [ ] Verify remaining balance updates correctly
-- [ ] Verify before/after photos save correctly
-- [ ] Verify photos appear on client status page
+- [x] Verify master assignment works and is visible to client
+- [x] Verify service is visible everywhere it should be
+- [x] Verify amount is visible everywhere it should be
+- [x] Verify payment save works reliably
+- [x] Verify remaining balance updates correctly
+- [x] Verify before/after photos save correctly
+- [x] Verify photos appear on client status page
 
 ### Block 6. Public Company Page
 
@@ -88,28 +103,28 @@ Current target path:
 
 ### Block 7. Reviews After Completed Work
 
-- [ ] Show review block only after completed / delivered work
-- [ ] Save review from client status page
-- [ ] Bind saved review to the right company
-- [ ] Render saved review on public company page
-- [ ] Keep review flow out of unfinished requests
+- [x] Show review block only after completed / delivered work
+- [x] Save review from client status page
+- [x] Bind saved review to the right company
+- [x] Render saved review on public company page
+- [x] Keep review flow out of unfinished requests
 
 ### Block 8. Repeat Visit Loop
 
-- [ ] Verify `follow_up_at` is set correctly
+- [x] Verify `follow_up_at` is set correctly
 - [ ] Verify quick buttons `30 / 60 / 90 days`
 - [ ] Verify repeat visit reminder is visible in CRM
-- [ ] Verify closed request can move into repeat-visit logic
+- [x] Verify closed request can move into repeat-visit logic
 
 ### Block 9. Full Demo / Sales Scenario
 
-- [ ] Run full sales path: company page -> request -> CRM -> assign master
-- [ ] Run photo flow
-- [ ] Run status page flow
-- [ ] Run payment flow
-- [ ] Run delivered flow
-- [ ] Run review flow
-- [ ] Run repeat-visit flow
+- [x] Run full sales path: company page -> request -> CRM -> assign master
+- [x] Run photo flow
+- [x] Run status page flow
+- [x] Run payment flow
+- [x] Run delivered flow
+- [x] Run review flow
+- [x] Run repeat-visit flow
 
 ### Block 10. First Real Paid Onboarding
 

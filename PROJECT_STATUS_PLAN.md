@@ -16,16 +16,34 @@ Current project stage:
 - sellable web MVP + storefront + partial SaaS foundation
 
 Current practical focus:
-- finish the public company page
-- finish the review / repeat loop
 - finish one clean creator-to-company onboarding path
-- prove the whole path on the first real paying client
+- remove demo tails from the first sales path
+- keep the already-proven public flow stable while moving into first real onboarding
 
 We are not currently focused on:
 - another storefront redesign
 - another broad product branch
 - turning the project into a pure marketplace
 - full self-serve payments before first live clients
+
+## Live Verification Snapshot - 2026-06-25
+
+Verified on live project and live data:
+- public company page `/s/detail-crm-demo` opens reliably
+- public request flow creates a real lead
+- CRM receives the lead
+- assigned master is visible on client `/status/:token`
+- before / after customer-visible photos are returned by `get_public_lead_status(...)`
+- client status page payload reflects status progression through the live lead
+- payment path reached `partial` and then `paid`
+- delivered state is live
+- public review save works after `delivered`
+- saved review is returned by `get_public_lead_status(...)`
+- saved review is available for public company page rendering
+- repeat visit follow-up was saved on the live lead
+
+Current proven live path:
+- company page -> request -> CRM -> assign master -> photo -> client status -> payment -> delivered -> review -> repeat visit
 
 ## What Is Already Done
 
@@ -50,62 +68,62 @@ We are not currently focused on:
 
 ### 2. One Fresh Request From Zero
 
-- [ ] create one fresh request
-- [ ] verify CRM card appears
-- [ ] verify status token appears
-- [ ] verify client status link opens
+- [x] create one fresh request
+- [x] verify CRM card appears
+- [x] verify status token appears
+- [x] verify client status link opens
 
 ### 3. One Full Request Path
 
-- [ ] new
-- [ ] accepted
-- [ ] inspection / agreement
-- [ ] scheduled / waiting client
-- [ ] in work
-- [ ] ready for pickup
-- [ ] delivered
+- [x] new
+- [x] accepted
+- [x] inspection / agreement
+- [x] scheduled / waiting client
+- [x] in work
+- [x] ready for pickup
+- [x] delivered
 
 ### 4. Data Consistency Across Surfaces
 
 - [ ] owner
 - [ ] manager
 - [ ] master
-- [ ] client status page
+- [x] client status page
 
 Must match on:
-- [ ] status
-- [ ] master
-- [ ] service
-- [ ] amount
-- [ ] payment
-- [ ] photos
+- [x] status
+- [x] master
+- [x] service
+- [x] amount
+- [x] payment
+- [x] photos
 
 ### 5. Public Company Page
 
-- [ ] `/s/:slug` must open reliably
-- [ ] company info must come from company data
-- [ ] services must be visible
-- [ ] CTA to request must work
-- [ ] page must be usable as a real sales/demo asset
+- [x] `/s/:slug` must open reliably
+- [x] company info must come from company data
+- [x] services must be visible
+- [x] CTA to request must work
+- [x] page must be usable as a real sales/demo asset
 
 ### 6. Review And Repeat Loop
 
-- [ ] review only after completed / delivered work
-- [ ] review saved from client side
-- [ ] review shown on public company page
-- [ ] repeat visit saved through follow-up logic
+- [x] review only after completed / delivered work
+- [x] review saved from client side
+- [x] review shown on public company page
+- [x] repeat visit saved through follow-up logic
 
 ### 7. Full Demo / Sales Scenario
 
-- [ ] company page
-- [ ] request
-- [ ] CRM
-- [ ] assign master
-- [ ] photo
-- [ ] client status
-- [ ] payment
-- [ ] delivered
-- [ ] review
+- [x] company page
+- [x] request
+- [x] CRM
+- [x] assign master
+- [x] photo
+- [x] client status
+- [x] payment
+- [x] delivered
+- [x] review
 
 ### 8. First Real Paid Onboarding
 
