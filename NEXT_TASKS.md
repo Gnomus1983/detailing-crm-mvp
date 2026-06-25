@@ -9,6 +9,12 @@ Current real focus:
 - move from the proven demo path into first real owner onboarding
 - not another redesign, not another wide feature branch
 
+Current live onboarding checkpoint:
+- first non-demo owner lead is already in creator flow
+- it is already moved from `company missing` into `launch prep`
+- next exact step is no longer `create company`, but:
+  `connect manager or master in company_members`
+
 Current target path:
 - public company page -> request -> CRM -> assign master -> photo -> client status -> payment -> delivered -> review -> repeat visit
 
@@ -39,6 +45,19 @@ Current target path:
 - [x] review saved through public review function
 - [x] review is available for public company page rendering
 - [x] repeat visit follow-up saved on the live lead
+
+## Latest Creator / Onboarding Verification - 2026-06-25
+
+- [x] `platform:qa` green
+- [x] `platform:qa:strict` green
+- [x] real owner lead created in creator queue
+- [x] real owner lead connected to a new company
+- [x] trial subscription created
+- [x] owner access created
+- [x] service pack created
+- [x] real onboarding queue moved from `company missing` to `launch prep`
+- [ ] manager or master starter access created
+- [ ] commercial move from trial to paid close
 
 ## Step-By-Step Working Order
 
@@ -128,10 +147,10 @@ Current target path:
 
 ### Block 10. First Real Paid Onboarding
 
-- [ ] Create one real owner lead through creator/platform
-- [ ] Convert lead into company
-- [ ] Activate company
-- [ ] Prepare starter access
+- [x] Create one real owner lead through creator/platform
+- [x] Convert lead into company
+- [x] Activate company
+- [ ] Complete starter access for manager/master
 - [ ] Send manual billing
 - [ ] Confirm payment
 - [ ] Confirm active company with working team/services/access

@@ -20,6 +20,12 @@ Current practical focus:
 - remove demo tails from the first sales path
 - keep the already-proven public flow stable while moving into first real onboarding
 
+Current onboarding checkpoint:
+- one non-demo owner lead is already created in creator flow
+- that lead is already moved from `company missing` to `launch prep`
+- company, trial, owner access, and service pack are already present
+- current remaining blocker is no longer company creation, but missing `manager / master` access plus trial-to-paid close later
+
 We are not currently focused on:
 - another storefront redesign
 - another broad product branch
@@ -44,6 +50,30 @@ Verified on live project and live data:
 
 Current proven live path:
 - company page -> request -> CRM -> assign master -> photo -> client status -> payment -> delivered -> review -> repeat visit
+
+## Real Onboarding Snapshot - 2026-06-25
+
+Verified on creator/platform flow:
+- `platform:qa` and `platform:qa:strict` are green for existing real company path
+- one manual non-demo owner lead was created in creator queue:
+  - company: `North Bay Detailing Live`
+  - request id: `83ddc0eb-1bfd-4738-aacf-550c3df88788`
+- creator onboarding moved that lead into a real company:
+  - company id: `b10b05d9-222a-4ee0-8e39-149d7d3cb0fb`
+  - slug: `north-bay-detailing-live-888743`
+- company is connected back to the owner lead
+- trial subscription exists
+- owner access exists
+- service pack exists
+- `platform:real-onboarding` now shows this lead in `Launch prep`
+
+Current remaining onboarding blockers:
+- connect `manager` or `master` into `company_members`
+- later move trial into paid close when commercial step starts
+
+Observed operational blocker during this pass:
+- creator-side auth signup hit Supabase email rate limiting while trying to auto-create extra starter accounts
+- because of that, owner was created, but manager/master auto-creation did not finish in the same pass
 
 ## What Is Already Done
 
@@ -127,9 +157,9 @@ Must match on:
 
 ### 8. First Real Paid Onboarding
 
-- [ ] create real owner lead
-- [ ] convert into company
-- [ ] activate access
+- [x] create real owner lead
+- [x] convert into company
+- [ ] complete starter access for manager/master
 - [ ] send manual billing
 - [ ] confirm payment
 - [ ] leave company active with team/services/access ready
