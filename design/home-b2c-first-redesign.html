@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DetailCRM — главная в структуре Stilio</title>
+  <style>
+    :root {
+      --mint: #ecf9f5;
+      --mint-strong: #16c79a;
+      --mint-soft: #dff7ef;
+      --ink: #151719;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --blue: #2563eb;
+      --navy: #1e293b;
+      --pwa: #111827;
+      --violet-a: #6366f1;
+      --violet-b: #8b5cf6;
+      --shadow: 0 18px 44px rgba(15, 23, 42, 0.10);
+      --container: 1040px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: #fff;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button, input { font: inherit; }
+
+    .page { min-height: 100vh; overflow-x: hidden; }
+    .container { width: min(var(--container), calc(100% - 40px)); margin: 0 auto; }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid #eef2f7;
+      box-shadow: 0 6px 22px rgba(15, 23, 42, 0.08);
+      backdrop-filter: blur(18px);
+    }
+
+    .header-row {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #070707;
+      font-size: 27px;
+      line-height: 1;
+      font-weight: 950;
+      letter-spacing: -0.08em;
+    }
+
+    .logo-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      color: white;
+      background: #111827;
+      font-size: 13px;
+      letter-spacing: -0.03em;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      gap: 28px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .nav a {
+      position: relative;
+      height: 100%;
+      display: inline-flex;
+      align-items: center;
+      color: #1f2937;
+    }
+
+    .nav a.active { color: var(--mint-strong); }
+    .nav a.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: var(--mint-strong);
+      border-radius: 999px 999px 0 0;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--mint-strong);
+    }
+
+    .main-cta {
+      min-height: 42px;
+      padding: 0 20px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 7px;
+      color: white;
+      background: #10bfa0;
+      font-weight: 900;
+      box-shadow: 0 9px 20px rgba(16, 191, 160, 0.24);
+    }
+
+    .lang {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      color: white;
+      background: #438fcb;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .hero {
+      position: relative;
+      min-height: 535px;
+      padding: 72px 0 92px;
+      background: var(--mint);
+    }
+
+    .hero-inner {
+      position: relative;
+      min-height: 380px;
+    }
+
+    .hero-title {
+      position: relative;
+      z-index: 2;
+      width: 420px;
+      margin: 116px 0 0 112px;
+      font-size: 38px;
+      line-height: 1.35;
+      letter-spacing: -0.03em;
+      font-weight: 450;
+    }
+
+    .hero-title strong {
+      color: var(--mint-strong);
+      font-weight: 900;
+    }
+
+    .hero-blob {
+      position: absolute;
+      z-index: 1;
+      top: 44px;
+      right: 18px;
+      width: 560px;
+      height: 340px;
+      border-radius: 30px;
+      overflow: hidden;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.05), rgba(15,23,42,0.38)),
+        url("../public/marketing-hero-car.png") center / cover no-repeat;
+      box-shadow: 0 28px 60px rgba(15, 23, 42, 0.18);
+    }
+
+    .search-panel {
+      position: relative;
+      z-index: 3;
+      width: 610px;
+      margin: 18px 0 0 174px;
+      padding: 27px 26px;
+      border-radius: 18px;
+      background: rgba(207, 242, 232, 0.88);
+      box-shadow: 0 12px 28px rgba(16, 191, 160, 0.10);
+    }
+
+    .search-row {
+      display: grid;
+      grid-template-columns: 1fr 104px;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .search-input {
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 20px;
+      border-radius: 8px;
+      background: white;
+      color: #9ca3af;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .search-icon {
+      color: #94a3b8;
+      font-size: 21px;
+    }
+
+    .search-button {
+      border: 0;
+      border-radius: 8px;
+      background: var(--mint-strong);
+      color: white;
+      cursor: pointer;
+      font-weight: 900;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      padding: 9px 14px;
+      border-radius: 7px;
+      background: white;
+      color: #34383d;
+      font-size: 14px;
+      font-weight: 750;
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03);
+    }
+
+    .section {
+      padding: 74px 0;
+      background: #fff;
+    }
+
+    .section-title {
+      margin: 0 0 30px;
+      font-size: 30px;
+      line-height: 1.15;
+      letter-spacing: -0.035em;
+      font-weight: 850;
+    }
+
+    .section-title span {
+      font-weight: 400;
+    }
+
+    .center-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
+    }
+
+    .salon-card {
+      overflow: hidden;
+      min-height: 274px;
+      border-radius: 7px;
+      background: white;
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+    }
+
+    .salon-photo {
+      position: relative;
+      height: 180px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(255,255,255,0.42), transparent 12%),
+        linear-gradient(135deg, #dbeafe 0%, #2563eb 52%, #0f172a 100%);
+    }
+
+    .salon-photo.wash {
+      background:
+        radial-gradient(circle at 18% 18%, rgba(255,255,255,0.42), transparent 12%),
+        linear-gradient(135deg, #ccfbf1 0%, #0ea5e9 52%, #0f172a 100%);
+    }
+
+    .salon-photo.service {
+      background:
+        radial-gradient(circle at 18% 18%, rgba(255,255,255,0.32), transparent 12%),
+        linear-gradient(135deg, #e2e8f0 0%, #475569 48%, #111827 100%);
+    }
+
+    .salon-photo::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.12) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.12) 1px, transparent 1px);
+      background-size: 18px 18px;
+      opacity: 0.35;
+    }
+
+    .partner-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      padding: 8px 13px;
+      border-radius: 6px;
+      background: #33c7a7;
+      color: white;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .photo-soon {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      color: rgba(255,255,255,0.86);
+      font-size: 13px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .salon-body { padding: 14px 14px 12px; }
+    .salon-name {
+      margin: 0 0 16px;
+      color: #202124;
+      font-size: 16px;
+      font-weight: 850;
+      line-height: 1.2;
+    }
+
+    .salon-location {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #8b9098;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .proof-strip {
+      margin: 86px auto 0;
+      padding: 26px 36px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 1px solid #bcecdf;
+      border-radius: 9px;
+      background: #fff;
+    }
+
+    .proof-item {
+      min-height: 108px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      border-right: 1px solid #cdeee6;
+    }
+
+    .proof-item:last-child { border-right: 0; }
+    .proof-icon { color: var(--mint-strong); font-size: 27px; margin-bottom: 8px; }
+    .proof-item strong { display: block; font-size: 28px; letter-spacing: -0.03em; }
+    .proof-item span { color: #2c3034; font-size: 15px; }
+
+    .app-section,
+    .partner-section {
+      padding: 74px 0;
+      background: #effaf7;
+    }
+
+    .app-grid,
+    .partner-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 82px;
+      align-items: center;
+    }
+
+    .phone-stage {
+      position: relative;
+      min-height: 386px;
+      display: grid;
+      place-items: center;
+    }
+
+    .phone-blob {
+      position: absolute;
+      width: 410px;
+      height: 330px;
+      border: 1px solid rgba(16, 191, 160, 0.18);
+      border-radius: 48% 52% 47% 53% / 48% 44% 56% 52%;
+      background: rgba(255,255,255,0.34);
+    }
+
+    .phone {
+      position: absolute;
+      width: 170px;
+      min-height: 330px;
+      padding: 10px;
+      border-radius: 28px;
+      background: #070b12;
+      box-shadow: 0 26px 44px rgba(15, 23, 42, 0.26);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+
+    .phone.one { left: 135px; top: 20px; transform: rotate(-8deg); }
+    .phone.two { left: 268px; top: 2px; transform: rotate(4deg); }
+
+    .phone-screen {
+      min-height: 306px;
+      padding: 13px;
+      border-radius: 21px;
+      background: var(--pwa);
+      color: white;
+      overflow: hidden;
+    }
+
+    .phone-status {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 13px;
+      color: #d1d5db;
+      font-size: 10px;
+      font-weight: 900;
+    }
+
+    .phone-hero {
+      padding: 13px;
+      border-radius: 17px;
+      background: linear-gradient(135deg, var(--violet-a), var(--violet-b));
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .phone-hero strong {
+      display: block;
+      margin-top: 6px;
+      font-size: 17px;
+      line-height: 1.05;
+    }
+
+    .phone-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      margin-top: 12px;
+    }
+
+    .phone-grid span,
+    .phone-card {
+      min-height: 50px;
+      padding: 9px;
+      border-radius: 12px;
+      background: #1f2937;
+      color: #e5e7eb;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .phone-card {
+      margin-top: 11px;
+      min-height: 58px;
+    }
+
+    .app-copy h2,
+    .partner-copy h2 {
+      margin: 0 0 18px;
+      font-size: 32px;
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+      font-weight: 450;
+    }
+
+    .app-copy h2 strong,
+    .partner-copy h2 strong {
+      font-weight: 900;
+    }
+
+    .app-copy p,
+    .partner-copy p {
+      max-width: 420px;
+      margin: 0 0 26px;
+      color: #222;
+      font-size: 16px;
+      line-height: 1.58;
+      font-weight: 600;
+    }
+
+    .available {
+      margin-bottom: 12px;
+      font-weight: 900;
+    }
+
+    .pwa-button {
+      min-height: 44px;
+      padding: 0 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #111;
+      border-radius: 8px;
+      background: white;
+      color: #111;
+      font-weight: 900;
+    }
+
+    .logos-note {
+      padding: 58px 0 32px;
+      text-align: center;
+      background: #fff;
+    }
+
+    .future-partners-box {
+      max-width: 760px;
+      margin: 0 auto 24px;
+      padding: 26px 30px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 18px;
+      border: 1px dashed var(--mint-border);
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(221, 245, 237, 0.72), rgba(255,255,255,0.96));
+      color: #0f172a;
+      font-weight: 900;
+    }
+
+    .future-partners-dots {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .future-partners-dots span {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: white;
+      border: 1px solid #d9f2e9;
+      color: var(--mint-strong);
+      font-weight: 950;
+    }
+
+    .logos-note p {
+      margin: 0;
+      color: #202124;
+      font-size: 16px;
+      font-weight: 650;
+    }
+
+    .logos-note mark {
+      padding: 5px 9px;
+      border-radius: 4px;
+      background: #ddf5ed;
+    }
+
+    .reviews-section {
+      padding: 82px 0 92px;
+      background: #fff;
+    }
+
+    .reviews-track {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .review-card {
+      padding: 34px;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.08);
+      border: 1px solid #eef2f7;
+    }
+
+    .review-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px;
+      margin: -10px -10px 18px;
+      border-radius: 7px;
+      background: #eefaf6;
+    }
+
+    .avatar {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: var(--mint-strong);
+      color: #fff;
+      font-weight: 950;
+    }
+
+    .review-head strong { display: block; }
+    .review-head span { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
+    .review-card p { margin: 0 0 18px; color: #222; line-height: 1.68; font-weight: 700; font-size: 20px; }
+    .stars { color: #facc15; letter-spacing: 0.08em; font-size: 19px; }
+
+    .review-arrows {
+      margin-top: 58px;
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      font-size: 30px;
+    }
+
+    .arrow-muted { color: #cbd5e1; }
+
+    .partner-tabs {
+      display: flex;
+      align-items: center;
+      gap: 42px;
+      margin: 30px 0;
+      color: #24272b;
+      font-weight: 800;
+    }
+
+    .partner-tabs span.active {
+      color: var(--mint-strong);
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--mint-strong);
+    }
+
+    .partner-button {
+      min-height: 48px;
+      padding: 0 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      border-radius: 999px;
+      border: 1px solid #bcecdf;
+      color: var(--mint-strong);
+      background: #effaf7;
+      font-weight: 900;
+    }
+
+    .laptop-blob {
+      position: relative;
+      min-height: 390px;
+      display: grid;
+      place-items: center;
+      perspective: 1100px;
+      overflow: visible;
+    }
+
+    .laptop-blob::before {
+      content: "";
+      position: absolute;
+      width: 470px;
+      height: 150px;
+      bottom: 8px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.2), rgba(15, 23, 42, 0) 68%);
+      filter: blur(10px);
+      opacity: 0.8;
+    }
+
+    .macbook {
+      position: relative;
+      width: min(540px, 100%);
+      transform: rotateX(8deg) rotateY(-12deg) rotateZ(1deg) translateY(18px);
+      transform-style: preserve-3d;
+      animation: laptopReveal 900ms cubic-bezier(.2,.8,.2,1) both;
+    }
+
+    .macbook-screen {
+      position: relative;
+      padding: 13px;
+      border-radius: 22px 22px 12px 12px;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      box-shadow: 0 34px 70px rgba(15, 23, 42, 0.25);
+    }
+
+    .macbook-screen::before {
+      content: "";
+      position: absolute;
+      inset: 9px;
+      border-radius: 15px;
+      border: 1px solid rgba(255,255,255,0.08);
+      pointer-events: none;
+    }
+
+    .macbook-camera {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: #334155;
+      z-index: 2;
+    }
+
+    .macbook-ui {
+      min-height: 280px;
+      padding: 16px;
+      border-radius: 14px;
+      background: #f8fafc;
+      overflow: hidden;
+    }
+
+    .macbook-base {
+      position: relative;
+      width: 112%;
+      height: 34px;
+      margin-left: -6%;
+      border-radius: 0 0 32px 32px / 0 0 18px 18px;
+      background: linear-gradient(180deg, #dbe3ec, #94a3b8 74%, #64748b);
+      transform: rotateX(-18deg) translateY(-1px);
+      box-shadow: 0 22px 36px rgba(15, 23, 42, 0.22);
+    }
+
+    .macbook-base::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 78px;
+      height: 7px;
+      transform: translateX(-50%);
+      border-radius: 0 0 12px 12px;
+      background: #cbd5e1;
+    }
+
+    .crm-mini-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    .crm-mini-top span {
+      color: #3b82f6;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .crm-mini-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .crm-mini-kpi {
+      min-height: 58px;
+      padding: 10px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
+    }
+
+    .crm-mini-kpi strong {
+      display: block;
+      color: #0f172a;
+      font-size: 18px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+    }
+
+    .crm-mini-kpi span {
+      display: block;
+      margin-top: 6px;
+      color: #64748b;
+      font-size: 8px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .crm-mini-kpi.is-accent {
+      background: linear-gradient(135deg, #2563eb, #60a5fa);
+      border-color: transparent;
+    }
+
+    .crm-mini-kpi.is-accent strong,
+    .crm-mini-kpi.is-accent span {
+      color: white;
+    }
+
+    .crm-mini-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .crm-mini-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.05);
+      opacity: 0;
+      transform: translateY(12px);
+      animation: rowReveal 520ms ease forwards;
+    }
+
+    .crm-mini-row:nth-child(1) { animation-delay: 450ms; }
+    .crm-mini-row:nth-child(2) { animation-delay: 700ms; }
+    .crm-mini-row:nth-child(3) { animation-delay: 950ms; }
+    .crm-mini-row:nth-child(4) { animation-delay: 1200ms; }
+
+    .crm-mini-row.is-live {
+      animation: rowReveal 520ms ease 700ms forwards, livePulse 2.8s ease-in-out 1.5s infinite;
+    }
+
+    .crm-mini-car {
+      display: block;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+
+    .crm-mini-service {
+      display: block;
+      margin-top: 3px;
+      color: #64748b;
+      font-size: 9px;
+      font-weight: 750;
+    }
+
+    .crm-mini-status {
+      min-width: 62px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      text-align: center;
+      font-size: 8px;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .crm-mini-status.work { color: #92400e; background: #fef3c7; }
+    .crm-mini-status.done { color: #047857; background: #d1fae5; }
+    .crm-mini-status.new { color: #1d4ed8; background: #dbeafe; }
+
+    @keyframes laptopReveal {
+      from { opacity: 0; transform: rotateX(8deg) rotateY(-12deg) rotateZ(1deg) translateY(48px); }
+      to { opacity: 1; transform: rotateX(8deg) rotateY(-12deg) rotateZ(1deg) translateY(18px); }
+    }
+
+    @keyframes rowReveal {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes livePulse {
+      0%, 100% { box-shadow: 0 10px 22px rgba(15, 23, 42, 0.05); }
+      50% { box-shadow: 0 10px 26px rgba(59, 130, 246, 0.18); border-color: rgba(59, 130, 246, 0.35); }
+    }
+
+    .articles-section {
+      padding: 82px 0;
+      background: #fff;
+    }
+
+    .articles-grid {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 22px;
+      align-items: center;
+    }
+
+    .article-card {
+      min-height: 330px;
+      display: flex;
+      align-items: flex-end;
+      padding: 28px;
+      border-radius: 8px;
+      color: white;
+      overflow: hidden;
+      background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.1), rgba(15, 23, 42, 0.88)),
+        linear-gradient(135deg, #0f172a, #1e40af);
+    }
+
+    .article-card.alt {
+      background:
+        linear-gradient(180deg, rgba(15, 23, 42, 0.1), rgba(15, 23, 42, 0.88)),
+        linear-gradient(135deg, #111827, #334155);
+    }
+
+    .article-card time {
+      display: block;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 750;
+      opacity: 0.86;
+    }
+
+    .article-card h3 {
+      margin: 0 0 8px;
+      font-size: 23px;
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+    }
+
+    .article-card p {
+      max-width: 340px;
+      margin: 0 0 14px;
+      color: #e5e7eb;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .all-articles {
+      width: fit-content;
+      margin: 46px auto 0;
+      padding: 13px 24px;
+      border-radius: 999px;
+      border: 1px solid #bcecdf;
+      color: var(--mint-strong);
+      font-weight: 850;
+    }
+
+    .categories-section {
+      padding: 54px 0;
+      background: #f3f4f6;
+    }
+
+    .category-title {
+      margin: 0 0 22px;
+      color: #2b3035;
+      font-size: 16px;
+      font-weight: 850;
+    }
+
+    .category-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 18px 42px;
+      color: #4b5563;
+      font-size: 14px;
+      font-weight: 650;
+    }
+
+    .footer {
+      padding: 54px 0 32px;
+      background: #1f1f1f;
+      color: white;
+    }
+
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr 1.3fr;
+      gap: 58px;
+    }
+
+    .footer h3 {
+      margin: 0 0 18px;
+      font-size: 30px;
+      letter-spacing: -0.08em;
+    }
+
+    .footer h4 {
+      margin: 0 0 17px;
+      font-size: 15px;
+    }
+
+    .footer p,
+    .footer a {
+      color: #bdbdbd;
+      font-size: 14px;
+      line-height: 1.5;
+      font-weight: 600;
+    }
+
+    .footer-links {
+      display: grid;
+      gap: 11px;
+    }
+
+    .footer-bottom {
+      margin-top: 42px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      color: #888;
+      font-size: 13px;
+    }
+
+    @media (max-width: 980px) {
+      .nav { display: none; }
+      .header-actions { gap: 10px; }
+      .main-cta { display: none; }
+
+      .hero-title,
+      .search-panel {
+        width: auto;
+        margin-left: 0;
+      }
+
+      .hero-blob {
+        position: relative;
+        right: auto;
+        top: auto;
+        width: min(560px, 100%);
+        height: 300px;
+        border-radius: 28px;
+        margin: 32px auto 0;
+      }
+
+      .center-grid,
+      .reviews-track,
+      .footer-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .app-grid,
+      .partner-grid {
+        grid-template-columns: 1fr;
+        gap: 34px;
+      }
+
+      .proof-strip {
+        grid-template-columns: 1fr;
+      }
+
+      .proof-item {
+        border-right: 0;
+        border-bottom: 1px solid #cdeee6;
+      }
+
+      .proof-item:last-child {
+        border-bottom: 0;
+      }
+
+      .category-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .container { width: min(100% - 28px, var(--container)); }
+      .logo { font-size: 22px; }
+      .hero { padding: 42px 0 58px; }
+      .hero-title {
+        margin-top: 24px;
+        font-size: 34px;
+      }
+
+      .search-panel {
+        padding: 18px;
+      }
+
+      .search-row,
+      .center-grid,
+      .reviews-track,
+      .articles-grid,
+      .footer-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .category-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .phone-stage {
+        min-height: 390px;
+      }
+
+      .phone.one {
+        left: 24px;
+      }
+
+      .phone.two {
+        left: 140px;
+      }
+
+      .macbook {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="site-header">
+      <div class="container header-row">
+        <a class="logo" href="#"><span class="logo-mark">D</span>DETAILCRM</a>
+        <nav class="nav" aria-label="Главная навигация">
+          <a class="active" href="#">Главная</a>
+          <a href="#">Центры</a>
+          <a href="#">Для бизнеса</a>
+          <a href="#">Тарифы</a>
+          <a href="#">Блог</a>
+        </nav>
+        <div class="header-actions">
+          <a class="main-cta" href="#">Добавьте свой центр</a>
+          <a href="#">Вход для центра</a>
+          <span class="lang">RU</span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-inner">
+          <h1 class="hero-title">Онлайн каталог <br />автоуслуг <strong>рядом</strong></h1>
+          <div class="hero-blob" aria-label="Фото детейлинг-центра с автомобилем"></div>
+
+          <div class="search-panel">
+            <div class="search-row">
+              <div class="search-input"><span class="search-icon">⌕</span> Поиск центра или услуги</div>
+              <button class="search-button" type="button">Поиск</button>
+            </div>
+            <div class="chips">
+              <a class="chip" href="#">Автомойка</a>
+              <a class="chip" href="#">Детейлинг</a>
+              <a class="chip" href="#">Химчистка салона</a>
+              <a class="chip" href="#">Полировка</a>
+              <a class="chip" href="#">Керамическое покрытие</a>
+              <a class="chip" href="#">Шиномонтаж</a>
+              <a class="chip" href="#">Тонировка</a>
+              <a class="chip" href="#">Все услуги</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="container">
+          <h2 class="section-title">Рекомендованные центры</h2>
+          <div class="center-grid">
+            <article class="salon-card">
+              <div class="salon-photo"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">CleanLine</h3><div class="salon-location">⌖ Chisinau · Центр</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">Detail Brothers</h3><div class="salon-location">⌖ Chisinau · Ботаника</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo service"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">Garage 24</h3><div class="salon-location">⌖ Chisinau · Рышкановка</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo wash"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">Royal Rinse</h3><div class="salon-location">⌖ Chisinau · Чеканы</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">North Bay Detailing</h3><div class="salon-location">⌖ Chisinau</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo wash"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">Aqua Pro</h3><div class="salon-location">⌖ Chisinau · Центр</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo service"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">PitStop Tyre</h3><div class="salon-location">⌖ Chisinau · Ботаника</div></div>
+            </article>
+            <article class="salon-card">
+              <div class="salon-photo"><span class="partner-badge">Партнёр</span><span class="photo-soon">Фото скоро</span></div>
+              <div class="salon-body"><h3 class="salon-name">Studio Glanz</h3><div class="salon-location">⌖ Chisinau · Буюканы</div></div>
+            </article>
+          </div>
+
+          <div class="proof-strip">
+            <div class="proof-item"><div><div class="proof-icon">⌂</div><strong>Каталог</strong><span>Центры и услуги</span></div></div>
+            <div class="proof-item"><div><div class="proof-icon">☉</div><strong>Онлайн</strong><span>Запись без звонков</span></div></div>
+            <div class="proof-item"><div><div class="proof-icon">▦</div><strong>Статус</strong><span>Фото и этапы работ</span></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="app-section">
+        <div class="container app-grid">
+          <div class="phone-stage">
+            <div class="phone-blob"></div>
+            <div class="phone one">
+              <div class="phone-screen">
+                <div class="phone-status"><span>9:41</span><span>MD</span></div>
+                <div class="phone-hero">Активный заказ<strong>Mazda X6<br />в работе</strong></div>
+                <div class="phone-grid"><span>Детейлинг</span><span>Автомойка</span><span>Шины</span><span>Сервис</span></div>
+                <div class="phone-card">Статус<br /><strong>Фото готовы</strong></div>
+              </div>
+            </div>
+            <div class="phone two">
+              <div class="phone-screen">
+                <div class="phone-status"><span>9:41</span><span>Booking</span></div>
+                <div class="phone-hero">Запись<strong>Выберите услугу</strong></div>
+                <div class="phone-grid"><span>Керамика</span><span>Химчистка</span><span>Полировка</span><span>Мойка</span></div>
+                <div class="phone-card">Шаг 2 из 4<br /><strong>Автомобиль</strong></div>
+              </div>
+            </div>
+          </div>
+          <div class="app-copy">
+            <h2><strong>Скачайте</strong> приложение!</h2>
+            <p>Находите центры, записывайтесь и следите за статусом машины прямо с телефона.</p>
+            <div class="available">Доступно как веб-приложение:</div>
+            <a class="pwa-button" href="#">Добавить на экран</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="logos-note">
+        <div class="container">
+          <div class="future-partners-box" aria-label="Место под будущие реальные партнёры">
+            <div class="future-partners-dots" aria-hidden="true">
+              <span>+</span><span>+</span><span>+</span><span>+</span><span>+</span>
+            </div>
+            <div>Место для логотипов реальных подключённых центров</div>
+          </div>
+          <p>появятся здесь <mark>после подключения</mark> и согласования с владельцами</p>
+        </div>
+      </section>
+
+      <section class="reviews-section">
+        <div class="container">
+          <h2 class="section-title">Отзывы</h2>
+          <div class="reviews-track">
+            <article class="review-card">
+              <div class="review-head"><div class="avatar">ДМ</div><div><strong>Дмитрий</strong><span>Владелец DiMASTER Detailing</span></div></div>
+              <p>После подключения Detail CRM менеджер перестал терять заявки, а клиенты начали реже переспрашивать, что с машиной.</p>
+              <div class="stars">★★★★★</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="partner-section">
+        <div class="container partner-grid">
+          <div class="partner-copy">
+            <h2>Стать партнером <strong>DetailCRM</strong></h2>
+            <div class="partner-tabs"><span>‹</span><span class="active">Онлайн-запись</span><span>Telegram</span><span>Продажи ›</span></div>
+            <p>DetailCRM помогает центру принимать заявки, назначать мастеров, отправлять клиенту статус и показывать фото до/после без хаоса в переписках.</p>
+            <a
+              class="partner-button"
+              href="/login?tab=register"
+              data-target-url="/login?tab=register"
+              aria-label="Перейти к регистрации центра"
+            >＋ Добавьте свой бизнес</a>
+          </div>
+          <div class="laptop-blob">
+            <div class="macbook" aria-label="Макет панели директора DetailCRM">
+              <div class="macbook-screen">
+                <span class="macbook-camera" aria-hidden="true"></span>
+                <div class="macbook-ui">
+                  <div class="crm-mini-top">
+                    <strong>DetailCRM · Панель директора</strong>
+                    <span>Live dashboard</span>
+                  </div>
+                  <div class="crm-mini-kpis">
+                    <div class="crm-mini-kpi is-accent">
+                      <strong>8</strong>
+                      <span>Заявок сегодня</span>
+                    </div>
+                    <div class="crm-mini-kpi">
+                      <strong>3</strong>
+                      <span>В работе</span>
+                    </div>
+                    <div class="crm-mini-kpi">
+                      <strong>1240</strong>
+                      <span>лей выручка</span>
+                    </div>
+                    <div class="crm-mini-kpi">
+                      <strong>5</strong>
+                      <span>Готово</span>
+                    </div>
+                  </div>
+                  <div class="crm-mini-list">
+                    <div class="crm-mini-row is-live">
+                      <div>
+                        <span class="crm-mini-car">BMW 5 Series</span>
+                        <span class="crm-mini-service">Полировка кузова</span>
+                      </div>
+                      <span class="crm-mini-status work">В работе</span>
+                    </div>
+                    <div class="crm-mini-row">
+                      <div>
+                        <span class="crm-mini-car">Mazda CX-5</span>
+                        <span class="crm-mini-service">Химчистка салона</span>
+                      </div>
+                      <span class="crm-mini-status done">Готово</span>
+                    </div>
+                    <div class="crm-mini-row">
+                      <div>
+                        <span class="crm-mini-car">Audi A6</span>
+                        <span class="crm-mini-service">Керамическое покрытие</span>
+                      </div>
+                      <span class="crm-mini-status new">Новая</span>
+                    </div>
+                    <div class="crm-mini-row">
+                      <div>
+                        <span class="crm-mini-car">Mercedes GLC</span>
+                        <span class="crm-mini-service">Мойка кузова</span>
+                      </div>
+                      <span class="crm-mini-status work">В работе</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="macbook-base" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="articles-section">
+        <div class="container">
+          <h2 class="section-title"><span>Последние</span> статьи</h2>
+          <div class="articles-grid">
+            <article class="article-card">
+              <div><time>21.04.2026</time><h3>Как центру не терять заявки из Instagram и Telegram</h3><p>Коротко о том, почему единая CRM быстрее ручных заметок и чатов.</p><strong>Читать статью ›</strong></div>
+            </article>
+            <article class="article-card alt">
+              <div><time>10.02.2026</time><h3>Фото до/после как инструмент доверия клиента</h3><p>Почему клиенту важно видеть статус и результат работы прямо по ссылке.</p><strong>Читать статью ›</strong></div>
+            </article>
+          </div>
+          <div class="all-articles">Посмотреть все статьи</div>
+        </div>
+      </section>
+
+      <section class="categories-section">
+        <div class="container">
+          <h2 class="category-title">Категории услуг</h2>
+          <div class="category-grid">
+            <a href="#">Автомойка</a>
+            <a href="#">Детейлинг</a>
+            <a href="#">Химчистка салона</a>
+            <a href="#">Полировка</a>
+            <a href="#">Керамическое покрытие</a>
+            <a href="#">Шиномонтаж</a>
+            <a href="#">Тонировка</a>
+            <a href="#">Автосервис</a>
+            <a href="#">Диагностика</a>
+            <a href="#">Ремонт</a>
+            <a href="#">Оклейка</a>
+            <a href="#">Защита кузова</a>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div class="container">
+          <div class="footer-grid">
+            <div><h3>DETAILCRM</h3><p>Каталог автомоек и детейлинг-центров Молдовы.</p></div>
+            <div><h4>Платформа</h4><nav class="footer-links"><a>О DetailCRM</a><a>Тарифы</a><a>Для бизнеса</a><a>Блог</a></nav></div>
+            <div><h4>Города</h4><nav class="footer-links"><a>Кишинёв</a><a>Бельцы</a><a>Кагул</a></nav></div>
+            <div><h4>Свяжитесь с нами</h4><nav class="footer-links"><a>hello@detailcrm.app</a><a>Telegram-канал</a></nav></div>
+          </div>
+          <div class="footer-bottom">© 2026 DetailCRM. Макет для согласования, live-сайт не изменён.</div>
+        </div>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

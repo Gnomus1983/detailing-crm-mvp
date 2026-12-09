@@ -316,7 +316,7 @@ export function getCompanyGoLiveChecklist(company, subscription, activationState
     {
       key: "owner",
       done: Boolean(company?.owner_connected_at),
-      label: company?.owner_connected_at ? "Owner подключён" : "Подключить owner в company_members"
+      label: company?.owner_connected_at ? "Owner подключён" : "Владелец не назначен"
     },
     {
       key: "members",
@@ -326,7 +326,7 @@ export function getCompanyGoLiveChecklist(company, subscription, activationState
           ? "Owner-first launch допустим без manager/master на первом шаге"
           : Number(company?.active_staff_members_count || 0) > 0
           ? "Команда подключена"
-          : "Подключить manager или master в company_members"
+          : "Подключить manager или master"
     },
     {
       key: "services",

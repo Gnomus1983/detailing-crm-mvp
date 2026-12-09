@@ -76,6 +76,26 @@ function getLeadStageKey(status) {
   return "in_progress";
 }
 
+function isCatalogOnlyCompany({ company, subscription, activation }) {
+  const activeMembers = Number(company?.active_members_count || 0);
+  const leads = Number(company?.leads_count || 0);
+  const clients = Number(company?.clients_count || 0);
+  const openLeads = Number(company?.open_leads_count || 0);
+  const hasOwner = Boolean(company?.owner_connected_at);
+
+  return (
+    !company?.is_demo &&
+    company?.status === "active" &&
+    !subscription &&
+    !activation &&
+    !hasOwner &&
+    activeMembers === 0 &&
+    leads === 0 &&
+    openLeads === 0 &&
+    clients === 0
+  );
+}
+
 async function loadPlatformData() {
   const { error: signInError } = await supabase.auth.signInWithPassword({
     email: creatorEmail,
@@ -246,11 +266,24 @@ function buildQaReport({ companies, subscriptions, demoRequests }) {
     }
   }
 
-  const multiCompanyQaRows = companies
-    .map((company) => {
-      const subscription = subscriptionsByCompanyId.get(company.id) || null;
-      const linkedDemoRequest = latestDemoRequestByCompanyId.get(company.id) || null;
-      const activation = linkedDemoRequest ? getDemoRequestActivationState(linkedDemoRequest, companiesById, subscriptionsByCompanyId) : null;
+  const companySnapshots = companies.map((company) => {
+    const subscription = subscriptionsByCompanyId.get(company.id) || null;
+    const linkedDemoRequest = latestDemoRequestByCompanyId.get(company.id) || null;
+    const activation = linkedDemoRequest ? getDemoRequestActivationState(linkedDemoRequest, companiesById, subscriptionsByCompanyId) : null;
+
+    return {
+      company,
+      subscription,
+      activation,
+      catalogOnly: isCatalogOnlyCompany({ company, subscription, activation })
+    };
+  });
+
+  const catalogOnlyCompanies = companySnapshots.filter((item) => item.catalogOnly);
+  const operationalSnapshots = companySnapshots.filter((item) => !item.catalogOnly);
+
+  const multiCompanyQaRows = operationalSnapshots
+    .map(({ company, subscription, activation }) => {
       const qaRecord = getCompanyQaRecord({ company, subscription, activation });
       const paidRecord = getPaidReadinessRecord({ company, subscription, activation });
 
@@ -286,6 +319,8 @@ function buildQaReport({ companies, subscriptions, demoRequests }) {
 
   const summary = {
     total_companies: companies.length,
+    catalog_only_companies: catalogOnlyCompanies.length,
+    operational_companies: operationalSnapshots.length,
     real_companies: companies.filter((company) => !company.is_demo).length,
     demo_companies: companies.filter((company) => company.is_demo).length,
     critical: multiCompanyQaRows.filter((item) => item.severity === "critical").length,
@@ -414,6 +449,11 @@ function buildQaReport({ companies, subscriptions, demoRequests }) {
     paid_readiness_summary: paidReadinessSummary,
     real_paid_readiness_summary: realPaidReadinessSummary,
     blocker_summary: blockerSummary,
+    catalog_only_queue: catalogOnlyCompanies.slice(0, 20).map((item) => ({
+      company: item.company.name,
+      slug: item.company.slug,
+      status: item.company.status
+    })),
     critical_companies: topCritical,
     launch_candidates: topLaunchCandidates,
     paid_priority_queue: paidPriorityQueue,

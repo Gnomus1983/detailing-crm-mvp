@@ -1,0 +1,851 @@
+{
+  "nav": {
+    "home": "Acasă",
+    "catalog": "Catalog",
+    "jobs": "Joburi",
+    "pricing": "Tarife",
+    "blog": "Blog",
+    "login": "Intră în centru",
+    "addCenter": "Adaugă centrul tău",
+    "openMenu": "Deschide meniul"
+  },
+  "language": {
+    "ru": "RU",
+    "ro": "RO"
+  },
+  "hero": {
+    "badge": "CRM pentru servicii auto în Moldova",
+    "title": "Catalogul spălătoriilor, detailing-ului și service-urilor auto",
+    "subtitle": "Găsește un centru aproape și programează-te online — în câteva minute",
+    "searchPlaceholder": "Caută după oraș sau serviciu...",
+    "searchBtn": "Caută",
+    "ctaDemo": "Obține demo",
+    "ctaCatalog": "Vezi catalogul",
+    "cityBadge": "Centre auto verificate din Moldova"
+  },
+  "categories": {
+    "all": "Toate",
+    "detailing": "Detailing",
+    "carwash": "Spălătorie auto",
+    "tireFit": "Vulcanizare",
+    "cleaning": "Curățare chimică",
+    "polish": "Lustruire",
+    "service": "Service auto",
+    "studio": "Studio auto"
+  },
+  "catalog": {
+    "label": "CATALOG",
+    "title": "Catalogul centrelor de detailing, spălătoriilor și service-urilor auto din Moldova",
+    "subtitle": "Găsește un partener după oraș, tipul de plată și serviciul dorit",
+    "found": "Găsite",
+    "bookBtn": "Programează-te",
+    "connectBtn": "Conectează",
+    "allCities": "Toate orașele",
+    "filters": "Filtre",
+    "category": "Categorie",
+    "district": "Sector",
+    "onlineBooking": "Programare online",
+    "searchPlaceholder": "Numele centrului sau serviciul",
+    "openCity": "Deschide orașul",
+    "loading": "Încărcăm cardurile live ale centrelor…",
+    "emptyTitle": "Nu am găsit nimic",
+    "emptyText": "Încearcă să schimbi filtrul sau căutarea.",
+    "missingTitle": "Nu ți-ai găsit centrul în catalog?",
+    "missingText": "Adaugă studioul în DetailCRM — primești pagină în catalog, formular pentru clienți și CRM pentru toată echipa.",
+    "cityPages": {
+      "kishinev": {
+        "city": "Chișinău",
+        "heading": "Detailing și spălătorii auto în Chișinău",
+        "title": "Detailing Chișinău — spălătorii și service-uri auto | DetailCRM",
+        "description": "Găsește detailing, spălătorie auto, vulcanizare sau service auto în Chișinău. Programare online, prețuri și carduri live ale centrelor într-un singur catalog."
+      },
+      "balti": {
+        "city": "Bălți",
+        "heading": "Detailing și spălătorii auto în Bălți",
+        "title": "Spălătorie auto Bălți — catalog de centre | DetailCRM",
+        "description": "Alege o spălătorie auto, un centru de detailing sau un service auto în Bălți. Vezi cardurile centrelor, serviciile și programează-te online."
+      },
+      "cahul": {
+        "city": "Cahul",
+        "heading": "Detailing și spălătorii auto în Cahul",
+        "title": "Service auto Cahul — catalog de centre | DetailCRM",
+        "description": "Găsește un service auto, o spălătorie auto sau un centru de detailing în Cahul. Servicii, contacte și programare online prin DetailCRM."
+      }
+    }
+  },
+  "pricing": {
+    "label": "TARIFE",
+    "title": "Prețuri simple. Fără surprize.",
+    "subtitle": "Începe gratuit și crește împreună cu centrul. Plătește lunar sau redu echivalentul prin conectare anuală.",
+    "monthly": "Lunar",
+    "yearly": "Anual -20%",
+    "free": "Gratuit",
+    "forever": "pentru totdeauna",
+    "perMonth": "pe lună",
+    "startFree": "Începe gratuit",
+    "tryPro": "Încearcă Pro",
+    "contactUs": "Contactează-ne",
+    "popular": "Popular",
+    "selected": "Selectat ✓",
+    "compareTitle": "Comparația tarifelor",
+    "compareSubtitle": "Toate posibilitățile DetailCRM pe tarife.",
+    "viewCenters": "Vezi centrele",
+    "faqTitle": "Întrebări frecvente",
+    "plans": {
+      "basic": {
+        "title": "Free",
+        "subtitle": "Pentru start",
+        "cta": "Începe gratuit",
+        "features": [
+          "Pagina centrului în catalog",
+          "Până la 30 cereri pe lună",
+          "CRM de bază",
+          "1 utilizator"
+        ]
+      },
+      "solo": {
+        "title": "Pro",
+        "subtitle": "Un centru",
+        "cta": "Încearcă Pro",
+        "features": [
+          "Cereri nelimitate",
+          "Notificări Telegram",
+          "Poze și statusuri",
+          "Roluri și echipă",
+          "Program și boxe"
+        ]
+      },
+      "professional": {
+        "title": "Business",
+        "subtitle": "Rețea de centre",
+        "cta": "Contactează-ne",
+        "features": [
+          "Mai multe centre",
+          "Analitică consolidată",
+          "Suport prioritar",
+          "API și integrări",
+          "Onboarding pentru echipă"
+        ]
+      }
+    },
+    "compareRows": [
+      { "label": "Cereri pe lună", "free": "30", "pro": "Nelimitat", "business": "Nelimitat" },
+      { "label": "Număr de centre", "free": "1", "pro": "1", "business": "Mai multe" },
+      { "label": "Utilizatori și roluri", "free": "1", "pro": "Echipă", "business": "Echipă +" },
+      { "label": "Notificări Telegram", "free": "—", "pro": "Da", "business": "Da" },
+      { "label": "Poze înainte / după", "free": "—", "pro": "Da", "business": "Da" },
+      { "label": "Program și boxe", "free": "—", "pro": "Da", "business": "Da" },
+      { "label": "Analitică consolidată", "free": "—", "pro": "—", "business": "Da" },
+      { "label": "API și integrări", "free": "—", "pro": "—", "business": "Da" },
+      { "label": "Suport", "free": "Email", "pro": "Chat", "business": "Prioritar" }
+    ],
+    "faqItems": [
+      {
+        "question": "Este nevoie de card pentru start?",
+        "answer": "Nu. Tariful Free este gratuit, iar cardul este necesar doar când centrul trece la un plan plătit."
+      },
+      {
+        "question": "Pot schimba tariful mai târziu?",
+        "answer": "Da. Centrul poate începe cu conturul de bază, apoi trece la Pro sau Business fără pierdere de date."
+      },
+      {
+        "question": "Suportați mai multe centre?",
+        "answer": "Da. Pentru rețele există scenariul Business cu analitică generală și cabinete separate pe fiecare punct."
+      },
+      {
+        "question": "În ce limbă este suportul?",
+        "answer": "Lucrăm în rusă și română. Pentru conectări mai mari putem stabili separat formatul operațional de lansare."
+      },
+      {
+        "question": "Cum funcționează plata anuală?",
+        "answer": "Plata anuală reduce echivalentul lunar. Suma se fixează pentru toată perioada achitată."
+      }
+    ]
+  },
+  "blog": {
+    "label": "BLOG",
+    "title": "Cum să crești un centru în detailing",
+    "subtitle": "Practică, cazuri și instrumente. Fără apă.",
+    "readMore": "Citește articolul",
+    "allPosts": "Toate articolele",
+    "cases": "Cazuri",
+    "sales": "Vânzări",
+    "management": "Management",
+    "minRead": "min",
+    "featured": "Principalul săptămânii",
+    "newsletterTitle": "Scrisoare pentru proprietarii centrelor",
+    "newsletterText": "O dată pe săptămână — o analiză, un caz sau un instrument. Fără spam, doar un strat operațional util.",
+    "newsletterCta": "Găsește un centru aproape",
+    "newsletterPlaceholder": "email@centru.md",
+    "newsletterButton": "Abonează-te",
+    "newsletterSuccess": "Gata! Verifică emailul.",
+    "notFoundTitle": "Articolul nu a fost găsit",
+    "notFoundText": "Revino în blog și deschide alt material.",
+    "openBlog": "Deschide blogul",
+    "posts": [
+      {
+        "slug": "kak-deteiling-centru-podnyat-sredniy-chek",
+        "category": "Vânzări",
+        "title": "Cum poate un centru de detailing să crească bonul mediu fără reduceri inutile",
+        "excerpt": "Analizăm pas cu pas: am eliminat cererile pierdute, am mutat notificările în Telegram și am început să arătăm clienților poze înainte/după.",
+        "author": "AM",
+        "authorName": "Andrei Munteanu",
+        "readTime": "7 min",
+        "publishedAt": "2026-06-24",
+        "featuredLabel": "Principalul săptămânii",
+        "cover": "linear-gradient(135deg, #1e40af 0%, #3b82f6 100%)",
+        "categoryAccent": "#1d4ed8",
+        "icon": "money"
+      },
+      {
+        "slug": "5-oshibok-pri-prieme-zayavok-v-avtomoyke",
+        "category": "Cazuri",
+        "title": "5 greșeli la preluarea cererilor într-o spălătorie auto",
+        "excerpt": "De ce se pierd clienții încă înainte de programare și cum poți închide aceste găuri într-o singură zi.",
+        "author": "IV",
+        "authorName": "Igor V.",
+        "readTime": "5 min",
+        "publishedAt": "2026-06-20",
+        "cover": "linear-gradient(135deg, #dc2626 0%, #f97316 100%)",
+        "categoryAccent": "#dc2626",
+        "icon": "warning"
+      },
+      {
+        "slug": "telegram-uvedomleniya-pochemu-klienty-vozvrashchayutsya",
+        "category": "Management",
+        "title": "Notificările Telegram: de ce revin clienții",
+        "excerpt": "Statusurile automate cresc vizitele repetate și descarcă managerul.",
+        "author": "AM",
+        "authorName": "Andrei M.",
+        "readTime": "6 min",
+        "publishedAt": "2026-06-18",
+        "cover": "linear-gradient(135deg, #0369a1 0%, #06b6d4 100%)",
+        "categoryAccent": "#0369a1",
+        "icon": "telegram"
+      },
+      {
+        "slug": "keramika-protiv-polirovki-chto-prodavat-dorozhe",
+        "category": "Vânzări",
+        "title": "Ceramică versus polish: ce merită vândut mai scump",
+        "excerpt": "Cum explici clientului valoarea protecțiilor și crești bonul mediu.",
+        "author": "DS",
+        "authorName": "Dmitri S.",
+        "readTime": "8 min",
+        "publishedAt": "2026-06-15",
+        "cover": "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
+        "categoryAccent": "#7c3aed",
+        "icon": "car"
+      },
+      {
+        "slug": "kak-nastroit-roli-v-komande-avtoservisa",
+        "category": "Management",
+        "title": "Cum setezi rolurile în echipa unui service auto",
+        "excerpt": "Cine trebuie să vadă cererile, statusurile, plățile și istoricul lucrărilor în centru.",
+        "author": "EK",
+        "authorName": "Elena K.",
+        "readTime": "5 min",
+        "publishedAt": "2026-06-12",
+        "cover": "linear-gradient(135deg, #065f46 0%, #10b981 100%)",
+        "categoryAccent": "#065f46",
+        "icon": "team"
+      },
+      {
+        "slug": "pochemu-avtomoyke-vygodno-vesti-onlayn-katalog",
+        "category": "Cazuri",
+        "title": "De ce este profitabil pentru o spălătorie auto să aibă un catalog online cu carduri live",
+        "excerpt": "Catalogul transformă traficul întâmplător în programări și îi ajută pe parteneri să primească flux fără apeluri inutile.",
+        "author": "MD",
+        "authorName": "Maria D.",
+        "readTime": "4 min",
+        "publishedAt": "2026-06-10",
+        "cover": "linear-gradient(135deg, #92400e 0%, #f59e0b 100%)",
+        "categoryAccent": "#92400e",
+        "icon": "catalog"
+      },
+      {
+        "slug": "foto-do-posle-kak-instrument-prodazh-v-deteilinge",
+        "category": "Vânzări",
+        "title": "Pozele înainte/după ca instrument de vânzări în detailing",
+        "excerpt": "De ce clientul plătește mai mult atunci când vede rezultatul înainte de începerea lucrării.",
+        "author": "AM",
+        "authorName": "Andrei M.",
+        "readTime": "6 min",
+        "publishedAt": "2026-06-08",
+        "cover": "linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%)",
+        "categoryAccent": "#1e3a5f",
+        "icon": "camera"
+      },
+      {
+        "slug": "intervyu-s-vladelcem-avtocentra-chto-spasaet-smenu-v-sezon",
+        "category": "Cazuri",
+        "title": "Interviu cu proprietarul unui centru auto: ce salvează cu adevărat schimbul în sezon",
+        "excerpt": "Am discutat despre încărcarea meșterilor, casă, statusul mașinii și ce vor proprietarii să vadă zilnic.",
+        "author": "RD",
+        "authorName": "Redacția DetailCRM",
+        "readTime": "9 min",
+        "publishedAt": "2026-06-05",
+        "cover": "linear-gradient(135deg, #111827 0%, #374151 100%)",
+        "categoryAccent": "#111827",
+        "icon": "microphone"
+      },
+      {
+        "slug": "shinomontazh-plus-crm-sezonnyy-potok-bez-haosa",
+        "category": "Management",
+        "title": "Vulcanizare + CRM: flux sezonier fără haos",
+        "excerpt": "Cum să nu pierzi clienți în sezonul de vârf și să organizezi coada fără caiet.",
+        "author": "IV",
+        "authorName": "Igor V.",
+        "readTime": "5 min",
+        "publishedAt": "2026-06-01",
+        "cover": "linear-gradient(135deg, #7f1d1d 0%, #ef4444 100%)",
+        "categoryAccent": "#7f1d1d",
+        "icon": "wheel"
+      }
+    ]
+  },
+  "signup": {
+    "eyebrow": "Pentru centru",
+    "title": "Lansează-ți centrul în 5 minute",
+    "compactTitle": "Conectarea centrului",
+    "subtitle": "Obține o pagină în catalog, programări online și CRM pentru echipă. Te ajutăm să transferi serviciile și să arătăm demo-ul.",
+    "centerName": "Numele centrului",
+    "yourName": "Numele tău",
+    "phone": "Telefon sau email",
+    "centerType": "Tipul centrului",
+    "createBtn": "Creează centrul →",
+    "terms": "Apăsând butonul, ești de acord cu termenii și politica de confidențialitate.",
+    "benefit1": "Gratuit la început, fără card",
+    "benefit2": "Pagină în catalog și programări online",
+    "benefit3": "Suport în română și rusă",
+    "centerNamePlaceholder": "De exemplu, Crystal Detail Garage",
+    "yourNamePlaceholder": "Numele tău",
+    "phonePlaceholder": "+373 60 000 000",
+    "submitting": "Se trimite...",
+    "success": "Cererea a fost trimisă. Pasul următor: apel, configurare CRM pentru serviciul tău și lansarea primelor cereri reale.",
+    "openTelegram": "Mergi în Telegram",
+    "openCatalog": "Deschide catalogul"
+  },
+  "pwa": {
+    "title": "Salvează catalogul pe telefon",
+    "subtitle": "Adaugă DetailCRM pe ecranul principal și deschide catalogul și programările tale ca o aplicație obișnuită — fără instalare din magazin.",
+    "step1": "Deschide site-ul",
+    "step1sub": "În Safari sau Chrome pe telefon.",
+    "step2": "Adaugă pe ecran",
+    "step2sub": "«Distribuie» → «Adaugă pe ecran».",
+    "step3": "Deschide ca aplicație",
+    "step3sub": "Pictograma DetailCRM va apărea pe ecranul principal.",
+    "openBtn": "Deschide programarea clientului",
+    "appStore": "În curând în App Store",
+    "googlePlay": "În curând în Google Play",
+    "phoneSearch": "Caută serviciul...",
+    "catalogTab": "Catalog",
+    "ordersTab": "Programări",
+    "profileTab": "Profil"
+  },
+  "howItWorks": {
+    "kicker": "Cum funcționează",
+    "title": "Trei pași până la o mașină curată",
+    "steps": [
+      {
+        "step": "Pasul 1",
+        "title": "Găsește centrul",
+        "text": "Alege după serviciu, oraș și rating în catalog."
+      },
+      {
+        "step": "Pasul 2",
+        "title": "Programează-te online",
+        "text": "Alege ora potrivită și serviciul fără apeluri și fără chat inutil."
+      },
+      {
+        "step": "Pasul 3",
+        "title": "Urmărește statusul",
+        "text": "Primești confirmări, statusuri și poze ale rezultatului într-un singur canal."
+      }
+    ]
+  },
+  "roles": {
+    "title": "Cine lucrează în sistem",
+    "items": [
+      {
+        "title": "Director",
+        "text": "În 10 secunde vede cererile noi, banii, mașinile în lucru și comenzile blocate."
+      },
+      {
+        "title": "Manager",
+        "text": "Primește cererile, coordonează lucrările și ține clientul într-un singur flux operațional."
+      },
+      {
+        "title": "Maestru",
+        "text": "Vede mașinile sale, etapele, pozele și pasul următor fără casă și fără ecrane inutile."
+      },
+      {
+        "title": "Client",
+        "text": "Deschide linkul și vede statusul, pozele și pregătirea mașinii fără apeluri inutile."
+      }
+    ]
+  },
+  "owner": {
+    "badge": "Pentru proprietarii centrelor",
+    "title": "Pentru proprietarii centrelor",
+    "subtitle": "Construim conturul de lucru al centrului: cereri, statusuri, poze înainte/după, roluri de echipă și formular live pentru client într-un singur produs.",
+    "benefits": [
+      {
+        "title": "CRM pentru cereri",
+        "text": "Toate cererile într-un singur loc: etape, maeștri, client și istoric pe mașină."
+      },
+      {
+        "title": "Notificări Telegram",
+        "text": "Clientul și echipa primesc statusuri automat, fără apeluri inutile."
+      },
+      {
+        "title": "Poze și transparență",
+        "text": "Înainte/după și comentariile ajută la vânzarea unei vizite repetate și a încrederii."
+      }
+    ],
+    "dashboardTitle": "Cereri · Astăzi",
+    "newLead": "+ Cerere nouă",
+    "stats": {
+      "new": "Noi",
+      "inProgress": "În lucru",
+      "done": "Gata",
+      "revenue": "Venit"
+    },
+    "table": [
+      ["BMW M2", "Detailing", "În lucru", "14:30"],
+      ["Audi Q5", "Lustruire", "Gata", "13:05"],
+      ["VW Beetle", "Spălare", "În așteptare", "15:40"]
+    ]
+  },
+  "home": {
+    "recommended": "Recomandăm",
+    "popularCenters": "Centre populare în Chișinău",
+    "viewAllCenters": "Vezi toate centrele",
+    "faq": {
+      "kicker": "FAQ",
+      "title": "Întrebări frecvente despre DetailCRM",
+      "items": [
+        {
+          "question": "Cum mă programez online la un centru de detailing?",
+          "answer": "Găsește un centru în catalogul DetailCRM, alege serviciul și timpul potrivit. Programarea durează 2 minute fără apeluri."
+        },
+        {
+          "question": "Cât costă detailing-ul în Chișinău?",
+          "answer": "Costul detailing-ului în Chișinău începe de la €25 pentru o procedură de bază. Detailing-ul complet costă de obicei între €80 și €150, în funcție de pachet."
+        },
+        {
+          "question": "Cum conectez un CRM pentru o spălătorie auto?",
+          "answer": "Înregistrează-te gratuit în DetailCRM. Tariful de bază este €0 pentru totdeauna. Primele 30 de cereri pe lună pot fi gestionate fără plată."
+        },
+        {
+          "question": "Există DetailCRM în Moldova?",
+          "answer": "Da, DetailCRM este un serviciu pentru piața din Moldova. Acum catalogul adună centre din Chișinău și alte orașe ale țării."
+        },
+        {
+          "question": "Cum poate clientul să urmărească statusul mașinii?",
+          "answer": "După preluarea mașinii, clientul primește un link în Telegram sau SMS. Linkul deschide o pagină de status fără înregistrare, cu etape, poze și pregătire."
+        }
+      ]
+    }
+  },
+  "footer": {
+    "forClients": "Clienților",
+    "forCenters": "Centrelor",
+    "company": "Companie",
+    "catalogLink": "Catalogul centrelor",
+    "onlineBooking": "Programare online",
+    "addCenter": "Adaugă centrul tău",
+    "login": "Intră în centru",
+    "pricing": "Tarife",
+    "about": "Despre proiect",
+    "contacts": "Contacte",
+    "support": "Suport",
+    "terms": "Termeni",
+    "privacy": "Confidențialitate",
+    "copyright": "© 2026 DetailCRM. Toate drepturile rezervate",
+    "description": "Catalogul spălătoriilor, detailing-ului și service-urilor auto din Moldova. Găsește un centru aproape și programează-te online.",
+    "location": "Chișinău, Moldova"
+  },
+  "login": {
+    "title": "Autentificare",
+    "subtitle": "Gestionează cererile, clienții și următoarele contacte fără supraîncărcare inutilă.",
+    "companySubtitle": "Intrare de lucru pentru echipa companiei: {{businessType}}.",
+    "email": "Email",
+    "password": "Parolă",
+    "loginBtn": "Intră",
+    "signupBtn": "Creează cont",
+    "signInTitle": "Autentificare",
+    "signUpTitle": "Adaugă centrul tău",
+    "signInSubtitle": "Intră ca să gestionezi centrul",
+    "companySignInSubtitle": "Intră ca să gestionezi centrul {{companyName}}.",
+    "signUpSubtitle": "Creează accesul ca să conectezi un centru nou fără haos manual.",
+    "badgeRequests": "Cererile într-o singură fereastră",
+    "badgeNoCalls": "Fără apeluri inutile",
+    "googleBtnSignin": "Intră cu Google",
+    "googleBtnSignup": "Continuă cu Google",
+    "or": "sau",
+    "register": "Înregistrare",
+    "show": "Arată",
+    "terms": "Continuând, accepți termenii de utilizare și politica de confidențialitate.",
+    "backHome": "Înapoi la pagina principală",
+    "crmBadge": "CRM pentru servicii auto",
+    "teamBadge": "Intrare pentru director, manager și maestru",
+    "signInTab": "Intrare",
+    "signUpTab": "Înregistrare",
+    "name": "Nume",
+    "namePlaceholder": "Numele proprietarului sau managerului",
+    "emailPlaceholder": "email@exemplu.md",
+    "passwordPlaceholder": "Minimum 6 caractere",
+    "loading": "Se autentifică...",
+    "googleLoading": "Conectăm Google...",
+    "accountCreated": "Contul a fost creat. Dacă proiectul are activată confirmarea emailului, confirmă adresa și apoi intră.",
+    "loginError": "Nu am reușit să intrăm în sistem.",
+    "googleError": "Nu am reușit să continuăm cu Google.",
+    "signupDisabled": "Pentru această companie, înregistrarea nouă este dezactivată acum.",
+    "googleSignupDisabled": "Pentru această companie, înregistrarea nouă prin Google este dezactivată acum.",
+    "forgotPassword": "Ai uitat parola?",
+    "backToSignIn": "Înapoi la autentificare",
+    "addCenterCta": "Adaugă centrul tău →",
+    "companySlug": "slug",
+    "sideQuote": "După autentificare, echipa vede imediat cererile, încărcarea și următoarele acțiuni fără apeluri inutile și corespondență manuală.",
+    "sideCaption": "Intrare de lucru pentru proprietar, manager și maestru",
+    "sideProofTitle": "Un singur acces pentru toată echipa",
+    "sideProofText": "Cererile, pozele, statusurile și plățile rămân într-un singur contur de lucru, iar clientul vede o actualizare clară despre mașina sa.",
+    "showcaseAlt": "Automobil premium după detailing"
+  },
+  "companyStatus": {
+    "active": {
+      "title": "Compania este activă",
+      "description": "Poți intra în cabinet și lucra în regim obișnuit."
+    },
+    "paused": {
+      "title": "Compania este pe pauză",
+      "description": "Intrarea pentru angajații existenți este disponibilă, dar înregistrarea nouă și formularul clientului sunt dezactivate."
+    },
+    "archived": {
+      "title": "Compania este în arhivă",
+      "description": "Conectările noi și formularul clientului sunt dezactivate. Pentru acces, contactează creatorul CRM."
+    }
+  },
+  "common": {
+    "newCenter": "Centru nou",
+    "reviews": "recenzii",
+    "from": "de la",
+    "toTop": "Sus",
+    "home": "Acasă",
+    "blog": "Blog",
+    "articleFallback": "Pentru centrele din Moldova, acest lucru este important mai ales pentru că decizia clientului se ia repede și rar așteaptă un apel lung.",
+    "articleBodyOne": "În DetailCRM vedem același tipar: atunci când centrul elimină haosul manual în etapa de programare, proprietarul primește o încărcare mai previzibilă, iar managerul încetează să mai piardă clienți între apel, chat și carnețel.",
+    "articleBodyTwo": "Următorul pas practic după acest material este simplu: deschide catalogul, vezi cum sunt construite cardurile centrelor, apoi adună traseul clientului astfel încât programarea, statusul mașinii și vizita repetată să fie vizibile într-un singur sistem."
+  },
+  "stilioHome": {
+    "hero": {
+      "titleLine1": "Catalog online",
+      "titleLine2": "de servicii auto",
+      "titleAccent": "aproape",
+      "searchPlaceholder": "Caută centru sau serviciu",
+      "searchButton": "Caută",
+      "allServices": "Toate serviciile",
+      "photoLabel": "Fotografie a unui centru de detailing cu automobil",
+      "topCategories": [
+        "Spălătorie auto",
+        "Detailing",
+        "Curățare chimică salon",
+        "Lustruire",
+        "Acoperire ceramică",
+        "Vulcanizare",
+        "Folie auto",
+        "Service auto"
+      ]
+    },
+    "centers": {
+      "title": "Centre recomandate",
+      "partnerBadge": "Partener",
+      "photoSoon": "Foto în curând",
+      "proof": [
+        { "title": "Catalog", "text": "Centre și servicii" },
+        { "title": "Online", "text": "Programare fără apeluri" },
+        { "title": "Status", "text": "Poze și etapele lucrării" }
+      ]
+    },
+    "app": {
+      "titleStrong": "Descarcă",
+      "titleRest": "aplicația!",
+      "text": "Găsește centre, programează-te și urmărește statusul mașinii direct de pe telefon.",
+      "availability": "Disponibilă ca aplicație web:",
+      "cta": "Adaugă pe ecran",
+      "phoneWorkStatus": "în lucru",
+      "phoneServices": ["Detailing", "Spălare", "Anvelope", "Status"],
+      "phoneChooseService": "Alege serviciul",
+      "phoneServiceCeramic": "Ceramică",
+      "phoneServicePolish": "Lustruire",
+      "phoneServiceWash": "Spălare",
+      "phoneBook": "Programează-te"
+    },
+    "futurePartners": {
+      "title": "Loc pentru logourile centrelor conectate real",
+      "beforeMark": "vor apărea aici",
+      "mark": "după conectare",
+      "afterMark": "și acordul proprietarilor"
+    },
+    "review": {
+      "title": "Recenzii",
+      "initials": "DM",
+      "name": "Dmitri",
+      "role": "Proprietar DiMASTER Detailing"
+    },
+    "partner": {
+      "title": "Devino partener",
+      "tabLabel": "Posibilitățile DetailCRM pentru parteneri",
+      "addBusiness": "＋ Adaugă afacerea ta",
+      "macbookLabel": "Previzualizarea panoului directorului DetailCRM",
+      "tabs": [
+        {
+          "id": "booking",
+          "label": "Programare online",
+          "text": "DetailCRM ajută centrul să primească cereri, să atribuie maeștri, să trimită clientului statusul și să arate poze înainte/după fără haos în conversații."
+        },
+        {
+          "id": "telegram",
+          "label": "Telegram",
+          "text": "Notificările despre cereri noi, schimbări de status și plată ajung direct în Telegram — nu pierzi niciun client."
+        },
+        {
+          "id": "sales",
+          "label": "Vânzări",
+          "text": "Istoricul clar al cererilor și vizitelor repetate ajută să vezi ce servicii aduc mai mult venit și să le propui mai des."
+        }
+      ]
+    },
+    "articles": {
+      "title": "Ultimele articole",
+      "readArticle": "Citește articolul ›",
+      "viewAll": "Vezi toate articolele"
+    },
+    "serviceCategories": {
+      "title": "Categorii de servicii",
+      "items": [
+        "Spălătorie auto",
+        "Detailing",
+        "Curățare chimică salon",
+        "Lustruire",
+        "Acoperire ceramică",
+        "Vulcanizare",
+        "Folie auto",
+        "Service auto",
+        "Diagnostică",
+        "Reparații",
+        "Colantare",
+        "Protecție caroserie"
+      ]
+    },
+    "footer": {
+      "description": "Catalogul spălătoriilor auto și al centrelor de detailing din Moldova.",
+      "platform": "Platformă",
+      "about": "Despre DetailCRM",
+      "pricing": "Tarife",
+      "business": "Pentru afaceri",
+      "blog": "Blog",
+      "cities": "Orașe",
+      "contact": "Contactează-ne",
+      "telegram": "Canal Telegram",
+      "bottom": "© 2026 DetailCRM. Catalogul serviciilor auto din Moldova."
+    },
+    "directorMockup": {
+      "title": "DetailCRM · Panoul directorului",
+      "live": "Dashboard live",
+      "listLabel": "Ultimele programări",
+      "kpis": [
+        { "id": "today", "value": 8, "label": "Cereri azi", "accent": true },
+        { "id": "progress", "value": 3, "label": "În lucru" },
+        { "id": "revenue", "value": 1240, "label": "Venit, lei" },
+        { "id": "done", "value": 5, "label": "Gata" }
+      ],
+      "rows": [
+        { "id": "mazda-cx5", "car": "Mazda CX-5", "service": "Ceramică", "master": "Andrei", "status": "În lucru", "tone": "work" },
+        { "id": "bmw-x3", "car": "BMW X3", "service": "Lustruire", "master": "Igor", "status": "Gata", "tone": "done" },
+        { "id": "audi-a6", "car": "Audi A6", "service": "Curățare chimică", "master": "Marina", "status": "Nouă", "tone": "new" },
+        { "id": "toyota-rav4", "car": "Toyota RAV4", "service": "Spălare + ceară", "master": "Denis", "status": "În lucru", "tone": "work" },
+        { "id": "porsche-macan", "car": "Porsche Macan", "service": "Protecție caroserie", "master": "Vlad", "status": "Nouă", "tone": "new" },
+        { "id": "lexus-rx", "car": "Lexus RX", "service": "Detailing salon", "master": "Sergiu", "status": "Gata", "tone": "done" }
+      ]
+    }
+  },
+  "stilioCatalog": {
+    "heroTitle": "Caută centre de detailing, spălătorii și service-uri auto în Moldova",
+    "searchLabel": "Caută centru, serviciu...",
+    "searchPlaceholder": "Numele centrului",
+    "openFilters": "Deschide filtrele",
+    "closeFilters": "Închide filtrele",
+    "filtersTitle": "Filtre",
+    "serviceType": "Tipul serviciului",
+    "city": "Oraș",
+    "searchButton": "Caută",
+    "showMore": "⌄ Arată mai mult",
+    "sector": "Sector",
+    "showResults": "Arată rezultatele: ({{count}})",
+    "resultsCount": "{{count}} rezultate găsite",
+    "sortBy": "Sortează după",
+    "sortPartner": "Partener",
+    "sortRating": "Rating",
+    "sortPrice": "Preț",
+    "gridView": "Afișează ca grilă",
+    "listView": "Afișează ca listă",
+    "partnerBadge": "Partener",
+    "featuredBadge": "Recomandat",
+    "photoSoon": "Foto în curând",
+    "seoText": "Descoperă centre de detailing, spălătorii și service-uri auto din Moldova. Găsește un centru după oraș, serviciu și rating, compară cardurile și programează-te online fără apeluri inutile."
+  },
+  "stilioJobs": {
+    "seoTitle": "Joburi în centre de detailing și spălătorii auto din Moldova | DetailCRM",
+    "seoDescription": "Joburi pentru maeștri de detailing, spălătorie auto, vulcanizare, curățare chimică și administratori de service-uri auto în Moldova.",
+    "seoKeywords": "joburi detailing Chișinău, lucru spălătorie auto Moldova, post maestru detailing",
+    "heroTitle": "Găsește specialiști pentru detailing, spălătorii și service-uri auto în Moldova",
+    "heroText": "Pagină pentru centrele care caută maeștri, administratori și specialiști în servicii auto.",
+    "searchLabel": "Caută job",
+    "searchPlaceholder": "Denumirea jobului",
+    "scheduleLabel": "Program de lucru",
+    "cityLabel": "Oraș",
+    "searchButton": "Caută",
+    "filtersTitle": "Filtre",
+    "openFilters": "Deschide filtrele",
+    "closeFilters": "Închide filtrele",
+    "categoryTitle": "Categorie",
+    "sectorTitle": "Sector",
+    "showMore": "⌄ Arată mai mult",
+    "showResults": "Arată rezultatele: ({{count}})",
+    "resultsCount": "{{count}} rezultate găsite",
+    "sortBy": "Sortează după",
+    "sortNewest": "Cele mai noi",
+    "sortSalary": "După salariu",
+    "sortCity": "După oraș",
+    "cardsView": "Afișează carduri",
+    "listView": "Afișează listă",
+    "details": "Detalii ↗",
+    "postVacancy": "Publică un job",
+    "footerDescription": "Catalogul spălătoriilor auto, centrelor de detailing și joburilor din servicii auto din Moldova.",
+    "footerBottom": "© 2026 DetailCRM. Joburile sunt publicate după confirmarea centrului.",
+    "seoText": "Publică joburi pentru maeștri de spălătorie, detailing, vulcanizare, curățare chimică și administratori. Candidații văd orașul, programul, specializarea și pot contacta rapid centrul.",
+    "categories": [
+      { "id": "all", "label": "Toate" },
+      { "id": "carwash", "label": "Spălătorie auto" },
+      { "id": "detailing", "label": "Detailing" },
+      { "id": "tire", "label": "Vulcanizare" },
+      { "id": "cleaning", "label": "Curățare chimică" },
+      { "id": "polishing", "label": "Lustruire" },
+      { "id": "admin", "label": "Administrare" }
+    ],
+    "schedules": [
+      { "id": "all", "label": "Orice program" },
+      { "id": "full", "label": "Zi completă" },
+      { "id": "shift", "label": "Program în schimburi" },
+      { "id": "flex", "label": "Program flexibil" }
+    ],
+    "cities": [
+      { "id": "kishinev", "label": "Chișinău" },
+      { "id": "balti", "label": "Bălți" },
+      { "id": "cahul", "label": "Cahul" },
+      { "id": "all", "label": "Toate orașele" }
+    ],
+    "sectors": ["Centru", "Botanica", "Buiucani", "Rîșcani", "Ciocana"],
+    "vacancies": [
+      {
+        "id": "detail-master-north-bay",
+        "center": "North Bay Detailing Live",
+        "logo": "NB",
+        "title": "Maestru detailing",
+        "categoryId": "detailing",
+        "category": "Detailing",
+        "cityId": "kishinev",
+        "city": "Chișinău",
+        "district": "Centru",
+        "schedule": "Zi completă",
+        "salary": "de la 12 000 lei",
+        "bullets": ["Lustruire și pregătirea caroseriei pentru protecții", "Lucru atent cu poze înainte/după pentru client", "Experiența în detailing este un avantaj"]
+      },
+      {
+        "id": "carwash-master-royal-rinse",
+        "center": "Royal Rinse",
+        "logo": "RR",
+        "title": "Maestru spălătorie auto",
+        "categoryId": "carwash",
+        "category": "Spălătorie auto",
+        "cityId": "kishinev",
+        "city": "Chișinău",
+        "district": "Ciocana",
+        "schedule": "Program în schimburi",
+        "salary": "de la 9 000 lei",
+        "bullets": ["Spălare completă a caroseriei și salonului", "Menținerea curățeniei în zona de lucru", "Se poate fără multă experiență, instruim la fața locului"]
+      },
+      {
+        "id": "tire-specialist-garage-24",
+        "center": "Garage 24",
+        "logo": "G24",
+        "title": "Specialist vulcanizare",
+        "categoryId": "tire",
+        "category": "Vulcanizare",
+        "cityId": "kishinev",
+        "city": "Chișinău",
+        "district": "Rîșcani",
+        "schedule": "Zi completă",
+        "salary": "de la 11 000 lei",
+        "bullets": ["Echilibrare, schimb sezonier și reparație anvelope", "Lucru atent cu jantele clientului", "Experiența în vulcanizare este obligatorie"]
+      },
+      {
+        "id": "cleaning-specialist-soap-district",
+        "center": "Soap District",
+        "logo": "SD",
+        "title": "Specialist curățare chimică salon",
+        "categoryId": "cleaning",
+        "category": "Curățare chimică",
+        "cityId": "kishinev",
+        "city": "Chișinău",
+        "district": "Rîșcani",
+        "schedule": "Program flexibil",
+        "salary": "de la 10 000 lei",
+        "bullets": ["Curățarea scaunelor, plafonului, covorașelor și plasticului", "Lucru cu chimie și echipamente profesionale", "Atenția la detalii și acuratețea sunt importante"]
+      },
+      {
+        "id": "polishing-master-ceramic-point",
+        "center": "Ceramic Point",
+        "logo": "CP",
+        "title": "Maestru lustruire",
+        "categoryId": "polishing",
+        "category": "Lustruire",
+        "cityId": "kishinev",
+        "city": "Chișinău",
+        "district": "Telecentru",
+        "schedule": "Zi completă",
+        "salary": "de la 13 000 lei",
+        "bullets": ["Lustruire într-o etapă sau în mai multe etape", "Pregătirea mașinii pentru acoperire ceramică", "Cunoașterea materialelor și pastelor este binevenită"]
+      },
+      {
+        "id": "service-admin-urban-detail",
+        "center": "Urban Detail",
+        "logo": "UD",
+        "title": "Administrator service",
+        "categoryId": "admin",
+        "category": "Administrare",
+        "cityId": "kishinev",
+        "city": "Chișinău",
+        "district": "Centru",
+        "schedule": "Zi completă",
+        "salary": "de la 10 500 lei",
+        "bullets": ["Primirea clienților și programarea serviciilor", "Controlul statusurilor cererilor în DetailCRM", "Comunicare corectă în rusă și română"]
+      }
+    ]
+  },
+  "seo": {
+    "defaultTitle": "Detail CRM",
+    "defaultDescription": "DetailCRM — catalogul spălătoriilor, detailing-ului și service-urilor auto din Moldova.",
+    "homeTitle": "Detail CRM — Catalogul spălătoriilor, detailing-ului și service-urilor auto din Moldova",
+    "homeDescription": "Găsește cel mai bun centru de detailing, spălătorie auto sau service auto în Chișinău și Moldova. Programare online, statusul mașinii, poze înainte/după.",
+    "catalogTitle": "Catalogul spălătoriilor auto și al centrelor de detailing din Moldova — DetailCRM",
+    "catalogDescription": "Spălătorii auto, centre de detailing și service-uri auto verificate din Moldova. Vezi serviciile, orașele și programează-te online fără apeluri inutile.",
+    "pricingTitle": "Tarife DetailCRM — CRM pentru service-uri auto de la €0 pe lună",
+    "pricingDescription": "Începe gratuit. CRM pentru centre de detailing, spălătorii auto și service-uri auto din Moldova. Programare online, Telegram, analitică.",
+    "blogTitle": "Blog DetailCRM — sfaturi pentru proprietarii de service-uri și centre de detailing",
+    "blogDescription": "Articole despre CRM, managementul centrului, vânzări și automatizare pentru service-uri auto și studiouri de detailing din Moldova.",
+    "articleNotFoundTitle": "Articolul nu a fost găsit | DetailCRM",
+    "articleNotFoundDescription": "Articolul solicitat nu a fost găsit. Deschide blogul DetailCRM și alege un material actual."
+  }
+}

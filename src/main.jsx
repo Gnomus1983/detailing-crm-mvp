@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import "./i18n";
 import "./styles/design-tokens.css";
 import "./styles.css";
 
@@ -16,7 +17,10 @@ class AppErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error("Critical app error", error, errorInfo);
+    if (import.meta.env.DEV && typeof window !== "undefined" && typeof window.reportError === "function") {
+      window.reportError(error);
+    }
+    void errorInfo;
   }
 
   render() {

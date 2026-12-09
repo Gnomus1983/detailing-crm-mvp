@@ -1,0 +1,20 @@
+delete from public.clients
+where id in (
+  '4b50ab5d-988b-48c7-bbad-73ba73546cd4',
+  '86b5f51f-02e3-4576-919c-cf85e885e008',
+  '5f656291-55c4-488d-a6c9-b584f3e8096f',
+  '8643ef43-6a62-4a63-a544-48904454e02b',
+  '601bfe18-e1de-4fc8-a785-323aa4999ab4',
+  '6f128964-bee4-4517-9174-3cad68d53728',
+  'eebaa3a7-0b8a-409a-8a3d-2cdad26baa1c',
+  'dd79b6c6-982d-4ff2-94a2-6317fd7c05d8',
+  'c7cb8b5c-b526-4f01-aea0-53fc82d36539',
+  '0856f303-dde4-4f26-af92-b406869886cb',
+  'f09ce52b-1fa6-440b-9b00-3157cfc502c7',
+  'df761abd-9aec-49b6-af22-7589f5da5fb7',
+  'bffd95f7-4519-4759-88bd-dac2cff887d2',
+  '95d02f37-907e-44f2-8b6b-f254f5ec9647',
+  '038ad21e-6d95-4da9-84ab-54491e81487a',
+  '6aa3968b-2409-404b-8803-16126467ed80',
+  'a09a2711-ca76-4bf3-8551-de47fb4b0d92'
+);

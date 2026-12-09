@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3.23.8";
 import { buildCorsHeaders } from "../_shared/cors.ts";
 
-const sourceSchema = z.enum(["manual", "landing", "instagram", "telegram", "whatsapp", "phone", "facebook", "other"]);
+const sourceSchema = z.enum(["manual", "landing", "mobile", "mobile_app", "pwa", "instagram", "telegram", "whatsapp", "phone", "facebook", "other"]);
 
 const publicLeadSchema = z
   .object({

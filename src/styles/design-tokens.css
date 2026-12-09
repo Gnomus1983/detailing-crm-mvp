@@ -4,10 +4,30 @@
   --font-primary: "DM Sans", sans-serif;
   --font-display: "Prata", serif;
 
-  --color-accent: #2dc9a0;
-  --color-accent-dark: #1fa882;
+  --brand-primary: #14c7a0;
+  --brand-primary-hover: #1fa882;
+  --brand-bg: #effaf7;
+  --brand-surface: #ffffff;
+  --brand-text: #151719;
+  --brand-text-strong: #0f172a;
+  --brand-text-muted: #6b7280;
+  --brand-on-primary-inverse: #ffffff;
+  --brand-border: #e5e7eb;
+
+  --state-warning: #D97706;
+  --state-warning-bg: #FFFBEB;
+  --state-warning-border: #FCD34D;
+  --state-success: #15803D;
+  --state-success-bg: #F0FDF4;
+  --state-success-border: #BBF7D0;
+  --state-danger: #DC2626;
+  --text-icon-muted: #94A3B8;
+  --shadow-color-soft: rgba(15,23,42,0.05);
+
+  --color-accent: var(--brand-primary);
+  --color-accent-dark: var(--brand-primary-hover);
   --color-accent-dark-bg: #1a2e2a;
-  --color-accent-bg: #e8faf4;
+  --color-accent-bg: var(--brand-bg);
   --color-accent-soft: rgba(45, 201, 160, 0.12);
   --color-accent-glow: rgba(45, 201, 160, 0.2);
 
@@ -17,13 +37,13 @@
   --color-bg-overlay: rgba(249, 250, 251, 0.88);
   --color-bg-overlay-strong: rgba(249, 250, 251, 0.94);
 
-  --color-surface: #ffffff;
-  --color-surface-2: #ffffff;
+  --color-surface: var(--brand-surface);
+  --color-surface-2: var(--brand-surface);
   --color-surface-muted: #f9fafb;
   --color-background-secondary: #f3f4f6;
 
-  --color-text: #111827;
-  --color-text-primary: #111827;
+  --color-text: var(--brand-text);
+  --color-text-primary: var(--brand-text);
   --color-text-strong: #0f172a;
   --color-text-muted: #6b7280;
   --color-text-inverse: #ffffff;

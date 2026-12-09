@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   addLeadNoteRecord,
@@ -41,6 +42,19 @@ import {
   storefrontPlanToCompanyPlan
 } from "./platformReadiness";
 import { getAuthRedirectUrl, supabase } from "./supabase";
+import "./mobile/mobile.css";
+import {
+  getInitials as getMobileInitials,
+  getLeadCarTitle as getMobileLeadCarTitle,
+  getServiceLabel as getMobileServiceLabel,
+  getStatusLabel as getMobileStatusLabel,
+  getStatusTone as getMobileStatusTone,
+  getTimelineSteps as getMobileTimelineSteps,
+  splitAttachments as splitMobileAttachments
+} from "./mobile/mobileUtils";
+
+const MobileAppRouter = lazy(() => import("./mobile/MobileAppRouter"));
+import i18n from "./i18n";
 
 const navItems = [
   { to: "/dashboard", label: "Панель" },
@@ -56,6 +70,386 @@ const roleLabels = {
   manager: "Менеджер",
   detailer: "Мастер"
 };
+
+const SITE_URL = "https://vivid-kettle-zdyw.here.now";
+const DEFAULT_OG_IMAGE = `${SITE_URL}/og-home.jpg`;
+
+function getCurrentLanguageCode(language = i18n.language) {
+  return String(language || "ru").toLowerCase().startsWith("ro") ? "ro" : "ru";
+}
+
+function buildLocalizedPath(path = "/", language = i18n.language) {
+  const normalizedPath = path || "/";
+  const suffix = getCurrentLanguageCode(language);
+  const separator = normalizedPath.includes("?") ? "&" : "?";
+  return `${normalizedPath}${separator}lang=${suffix}`;
+}
+
+function formatLocalizedDate(value, language = i18n.language) {
+  if (!value) {
+    return "";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat(getCurrentLanguageCode(language) === "ro" ? "ro-RO" : "ru-RU", {
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  }).format(date);
+}
+
+function translateCityName(city = "", language = i18n.language) {
+  const normalized = normalizeStorefrontLookup(city);
+  const ro = {
+    "кишинёв": "Chișinău",
+    "кишинев": "Chișinău",
+    "бельцы": "Bălți",
+    "бэлць": "Bălți",
+    "кагул": "Cahul",
+    "унгены": "Ungheni",
+    "тирасполь": "Tiraspol",
+    "комрат": "Comrat",
+    "молдова": "Moldova"
+  };
+
+  if (getCurrentLanguageCode(language) === "ro") {
+    return ro[normalized] || city;
+  }
+
+  return city;
+}
+
+function translateDistrictName(district = "", language = i18n.language) {
+  const normalized = normalizeStorefrontLookup(district);
+  const ro = {
+    "центр": "Centru",
+    "ботаника": "Botanica",
+    "рышкановка": "Rîșcani",
+    "буюканы": "Buiucani"
+  };
+
+  if (getCurrentLanguageCode(language) === "ro") {
+    return ro[normalized] || district;
+  }
+
+  return district;
+}
+
+function translateBusinessTypeLabel(value, t) {
+  const normalized = normalizeStorefrontLookup(value);
+  if (normalized.includes("детейл") || normalized === "detailing") return t("categories.detailing");
+  if (normalized.includes("автомой") || normalized === "car_wash") return t("categories.carwash");
+  if (normalized.includes("шиномон") || normalized === "tire_service") return t("categories.tireFit");
+  if (normalized.includes("химч")) return t("categories.cleaning");
+  if (normalized.includes("полиров")) return t("categories.polish");
+  if (normalized.includes("студ")) return t("categories.studio");
+  if (normalized.includes("сервис") || normalized === "auto_service") return t("categories.service");
+  return value || t("categories.service");
+}
+
+function translateStorefrontTag(tag, t) {
+  const normalized = normalizeStorefrontLookup(tag);
+  if (!normalized) return tag;
+  if (normalized.includes("онлайн")) return t("catalog.onlineBooking");
+  if (normalized.includes("детейл")) return t("categories.detailing");
+  if (normalized.includes("автомой") || normalized === "мойка") return t("categories.carwash");
+  if (normalized.includes("шиномон")) return t("categories.tireFit");
+  if (normalized.includes("химч")) return t("categories.cleaning");
+  if (normalized.includes("полиров")) return t("categories.polish");
+  if (normalized.includes("сервис")) return t("categories.service");
+  if (normalized.includes("студ")) return t("categories.studio");
+  return tag;
+}
+
+function LanguageSwitcher({ compact = false }) {
+  const { i18n: i18nInstance } = useTranslation();
+  const currentLanguage = getCurrentLanguageCode(i18nInstance.language);
+  const targetLanguage = currentLanguage === "ru" ? "ro" : "ru";
+  const targetLabel = currentLanguage === "ru" ? "RO" : "RU";
+
+  return (
+    <div className={`storefront-language-switcher${compact ? " compact" : ""}`} role="group" aria-label="Language switcher">
+      <button
+        type="button"
+        className="storefront-language-button storefront-language-button-single"
+        aria-label={`Switch language to ${targetLabel}`}
+        onClick={() => i18nInstance.changeLanguage(targetLanguage)}
+      >
+        {targetLabel}
+      </button>
+    </div>
+  );
+}
+
+const marketingCityPages = {
+  kishinev: {
+    slug: "kishinev",
+    city: "Кишинёв",
+    heading: "Детейлинг и автомойки в Кишинёве",
+    title: "Детейлинг Кишинёв — автомойки и автосервисы | DetailCRM",
+    description: "Найдите детейлинг, автомойку, шиномонтаж или автосервис в Кишинёве. Онлайн-запись, цены и живые карточки центров в одном каталоге."
+  },
+  balti: {
+    slug: "balti",
+    city: "Бэлць",
+    heading: "Детейлинг и автомойки в Бэлць",
+    title: "Автомойка Бэлць — каталог центров | DetailCRM",
+    description: "Подберите автомойку, детейлинг-центр или автосервис в Бэлць. Смотрите карточки центров, услуги и записывайтесь онлайн."
+  },
+  cahul: {
+    slug: "cahul",
+    city: "Кагул",
+    heading: "Детейлинг и автомойки в Кагуле",
+    title: "Автосервис Кагул — каталог центров | DetailCRM",
+    description: "Найдите автосервис, автомойку или детейлинг-центр в Кагуле. Услуги, контакты и онлайн-запись через DetailCRM."
+  }
+};
+
+function getMarketingCityPathByName(cityName) {
+  const normalized = normalizeStorefrontLookup(cityName);
+
+  if (normalized.includes("кишин")) return "/catalog/kishinev";
+  if (normalized.includes("бэл") || normalized.includes("бель")) return "/catalog/balti";
+  if (normalized.includes("каг")) return "/catalog/cahul";
+
+  return "/catalog";
+}
+
+function buildAbsoluteMarketingUrl(path = "/") {
+  if (!path) {
+    return SITE_URL;
+  }
+
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+
+  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+function formatCarsCountLabel(count, suffix = "") {
+  const value = Math.abs(Number(count) || 0);
+  const mod10 = value % 10;
+  const mod100 = value % 100;
+  let noun = "машин";
+
+  if (mod10 === 1 && mod100 !== 11) {
+    noun = "машина";
+  } else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    noun = "машины";
+  }
+
+  return `${value} ${noun}${suffix}`;
+}
+
+function upsertHeadNode(selector, buildNode) {
+  let node = document.head.querySelector(selector);
+  if (!node) {
+    node = buildNode();
+    document.head.appendChild(node);
+  }
+  return node;
+}
+
+function setHeadMeta(attributeName, attributeValue, content) {
+  const node = upsertHeadNode(`meta[${attributeName}="${attributeValue}"]`, () => {
+    const meta = document.createElement("meta");
+    meta.setAttribute(attributeName, attributeValue);
+    meta.dataset.seoManaged = "true";
+    return meta;
+  });
+
+  node.setAttribute("content", content || "");
+}
+
+function setHeadLink(rel, href, extraAttributes = {}) {
+  const selectorParts = [`link[rel="${rel}"]`];
+  Object.entries(extraAttributes).forEach(([key, value]) => {
+    selectorParts.push(`[${key}="${value}"]`);
+  });
+
+  const node = upsertHeadNode(selectorParts.join(""), () => {
+    const link = document.createElement("link");
+    link.setAttribute("rel", rel);
+    link.dataset.seoManaged = "true";
+    return link;
+  });
+
+  node.setAttribute("href", href);
+  Object.entries(extraAttributes).forEach(([key, value]) => node.setAttribute(key, value));
+}
+
+function setHeadSchema(id, value) {
+  const node = upsertHeadNode(`script[data-seo-schema="${id}"]`, () => {
+    const script = document.createElement("script");
+    script.type = "application/ld+json";
+    script.dataset.seoManaged = "true";
+    script.dataset.seoSchema = id;
+    return script;
+  });
+
+  node.textContent = JSON.stringify(value);
+}
+
+function SEOHead({
+  title,
+  description,
+  keywords = "",
+  image = DEFAULT_OG_IMAGE,
+  type = "website",
+  canonicalPath = "/",
+  schema = null,
+  robots = "index,follow"
+}) {
+  const { i18n: i18nInstance } = useTranslation();
+  const currentLanguage = getCurrentLanguageCode(i18nInstance.language);
+
+  useEffect(() => {
+    const canonicalUrl = buildAbsoluteMarketingUrl(canonicalPath);
+    const canonicalLocalizedUrl = buildAbsoluteMarketingUrl(buildLocalizedPath(canonicalPath, currentLanguage));
+    const imageUrl = buildAbsoluteMarketingUrl(image);
+    const pageTitle = title || "Detail CRM";
+    const pageDescription = description || "DetailCRM — каталог автомоек, детейлинга и автосервисов Молдовы.";
+
+    document.documentElement.lang = currentLanguage;
+    document.title = pageTitle;
+    setHeadMeta("name", "description", pageDescription);
+    setHeadMeta("name", "keywords", keywords);
+    setHeadMeta("property", "og:title", pageTitle);
+    setHeadMeta("property", "og:description", pageDescription);
+    setHeadMeta("property", "og:image", imageUrl);
+    setHeadMeta("property", "og:type", type);
+    setHeadMeta("property", "og:url", canonicalUrl);
+    setHeadMeta("property", "og:site_name", "DetailCRM");
+    setHeadMeta("name", "twitter:card", "summary_large_image");
+    setHeadMeta("name", "twitter:title", pageTitle);
+    setHeadMeta("name", "twitter:description", pageDescription);
+    setHeadMeta("name", "twitter:image", imageUrl);
+    setHeadMeta("name", "robots", robots);
+    setHeadLink("canonical", canonicalLocalizedUrl);
+    setHeadLink("alternate", buildAbsoluteMarketingUrl(buildLocalizedPath(canonicalPath, "ru")), { hreflang: "ru" });
+    setHeadLink("alternate", buildAbsoluteMarketingUrl(buildLocalizedPath(canonicalPath, "ro")), { hreflang: "ro" });
+    setHeadLink("alternate", canonicalUrl, { hreflang: "x-default" });
+
+    if (schema) {
+      setHeadSchema("primary", schema);
+    } else {
+      const existingSchema = document.head.querySelector('script[data-seo-schema="primary"]');
+      if (existingSchema) {
+        existingSchema.remove();
+      }
+    }
+  }, [canonicalPath, currentLanguage, description, image, keywords, robots, schema, title, type]);
+
+  return null;
+}
+
+function PageHero({ label, title, description, children = null }) {
+  return (
+    <section className="sf-page-hero">
+      <div className="sf-page-hero-media" aria-hidden="true" />
+      <div className="sf-page-hero-overlay" aria-hidden="true" />
+      <div className="sf-container sf-page-hero-content">
+        <div className="sf-page-hero-copy reveal-on-scroll">
+          {label ? <span className="sf-page-hero-label">{label}</span> : null}
+          <h1>{title}</h1>
+          {description ? <p>{description}</p> : null}
+          {children ? <div className="sf-page-hero-actions">{children}</div> : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function buildAppPageHead(pathname, { role = "manager", businessType = "detailing", companyName = "" } = {}) {
+  const cleanPath = pathname && pathname !== "/" ? pathname.replace(/\/+$/, "") || "/" : pathname || "/";
+  const companySuffix = companyName ? ` · ${companyName}` : "";
+
+  if (cleanPath === "/login") {
+    return {
+      title: "Вход в Detail CRM",
+      description: "Вход для владельца, менеджера, мастера и creator-контура Detail CRM.",
+      robots: "noindex,nofollow"
+    };
+  }
+
+  if (cleanPath === "/request") {
+    return {
+      title: "Онлайн-заявка в автоцентр | Detail CRM",
+      description: "Запись на услугу без звонков: выберите сервис, удобное время и оставьте заявку онлайн."
+    };
+  }
+
+  if (cleanPath.startsWith("/status/")) {
+    return {
+      title: "Статус заявки | Detail CRM",
+      description: "Клиентская страница статуса: этап работ, фото, мастер и оплата по заявке.",
+      robots: "noindex,nofollow"
+    };
+  }
+
+  if (cleanPath === "/platform") {
+    return {
+      title: "Платформа creator | Detail CRM",
+      description: "Creator-панель по компаниям, биллингу, handoff и paid-readiness.",
+      robots: "noindex,nofollow"
+    };
+  }
+
+  if (cleanPath === "/dashboard") {
+    const dashboardTitles = {
+      owner: "Панель владельца",
+      manager: getManagerDashboardCopy(businessType).title,
+      detailer: getDetailerDashboardCopy(businessType).title
+    };
+    const dashboardDescriptions = {
+      owner: getOwnerDashboardCopy(businessType).description,
+      manager: getManagerDashboardCopy(businessType).description,
+      detailer: getDetailerDashboardCopy(businessType).description
+    };
+
+    return {
+      title: `${dashboardTitles[role] || "Панель компании"}${companySuffix} | Detail CRM`,
+      description: dashboardDescriptions[role] || "Рабочая панель компании в Detail CRM.",
+      robots: "noindex,nofollow"
+    };
+  }
+
+  const appRouteMap = {
+    "/leads": {
+      title: `Заявки${companySuffix} | Detail CRM`,
+      description: "Рабочая очередь заявок, статусов, фото и следующих действий команды.",
+      robots: "noindex,nofollow"
+    },
+    "/clients": {
+      title: `Клиенты${companySuffix} | Detail CRM`,
+      description: "База клиентов, машин и истории обращений внутри Detail CRM.",
+      robots: "noindex,nofollow"
+    },
+    "/tasks": {
+      title: `Задачи${companySuffix} | Detail CRM`,
+      description: "Очередь напоминаний и действий, которые требуют внимания команды.",
+      robots: "noindex,nofollow"
+    },
+    "/settings": {
+      title: `Настройки${companySuffix} | Detail CRM`,
+      description: "Профиль, компания, команда и сервисные настройки внутри Detail CRM.",
+      robots: "noindex,nofollow"
+    }
+  };
+
+  return (
+    appRouteMap[cleanPath] || {
+      title: `Detail CRM${companySuffix}`,
+      description: "CRM для автоуслуг: заявки, статусы, фото, оплаты и клиентский путь в одном контуре.",
+      robots: "noindex,nofollow"
+    }
+  );
+}
 
 const platformEurFormatter = new Intl.NumberFormat("ru-RU", {
   maximumFractionDigits: 0
@@ -75,6 +469,22 @@ const companyStatusAccessHints = {
     description: "Новые подключения и клиентская форма отключены. Для доступа свяжитесь с создателем CRM."
   }
 };
+
+function formatGoLiveReadinessLabel(readiness) {
+  if (readiness === "ready") {
+    return "Готово к запуску";
+  }
+
+  if (readiness === "almost_ready") {
+    return "Почти готово";
+  }
+
+  if (readiness === "blocked") {
+    return "Есть блокеры";
+  }
+
+  return "Не рассчитано";
+}
 
 function getCompanyReadOnlyMessage(company) {
   if (!company || company.status === "active") {
@@ -113,7 +523,7 @@ const rolePermissions = {
 };
 
 const statusOptions = ["new", "contacted", "quoted", "scheduled", "in_progress", "done", "delivered", "lost"];
-const sourceOptions = ["manual", "landing", "instagram", "telegram", "whatsapp", "phone", "facebook", "other"];
+const sourceOptions = ["manual", "landing", "mobile", "instagram", "telegram", "whatsapp", "phone", "facebook", "other"];
 const clientTabs = ["history", "leads", "notes"];
 const settingsSections = ["profile", "company", "team", "billing", "integrations", "security"];
 const paymentStatusOptions = ["unpaid", "partial", "paid"];
@@ -286,6 +696,7 @@ const eventLabels = {
 const sourceLabels = {
   manual: "Вручную",
   landing: "Сайт",
+  mobile: "PWA",
   instagram: "Инстаграм",
   telegram: "Телеграм",
   whatsapp: "Вотсап",
@@ -385,45 +796,10 @@ function getBusinessTypeTemplate(businessType) {
 }
 
 function getDetailedStatusOptions(businessType = "detailing") {
-  const defaults = [
-    { value: "contacted", label: "Принято" },
-    { value: "quoted", label: "Осмотр / приёмка / согласование" },
-    { value: "scheduled", label: "Запланировано / ждём клиента" }
-  ];
-
-  if (businessType === "detailing") {
-    return [
-      { value: "contacted", label: "Принято" },
-      { value: "quoted", label: "Осмотр / приёмка / согласование" },
-      { value: "scheduled", label: "Запланировано / ждём клиента" }
-    ];
-  }
-
-  if (businessType === "car_wash") {
-    return [
-      { value: "contacted", label: "Принято" },
-      { value: "quoted", label: "Осмотр / приёмка / согласование" },
-      { value: "scheduled", label: "Запланировано / ждём клиента" }
-    ];
-  }
-
-  if (businessType === "tire_service") {
-    return [
-      { value: "contacted", label: "Принято" },
-      { value: "quoted", label: "Осмотр / приёмка / согласование" },
-      { value: "scheduled", label: "Запланировано / ждём клиента" }
-    ];
-  }
-
-  if (businessType === "auto_service") {
-    return [
-      { value: "contacted", label: "Принято" },
-      { value: "quoted", label: "Осмотр / приёмка / согласование" },
-      { value: "scheduled", label: "Запланировано / ждём клиента" }
-    ];
-  }
-
-  return defaults;
+  return ["contacted", "quoted", "scheduled"].map((value) => ({
+    value,
+    label: formatStatusLabel(value, businessType)
+  }));
 }
 
 function getStatusGroupLabels(businessType) {
@@ -973,9 +1349,123 @@ function getMarketingDemoCompanyBySlug(slug) {
   return marketingPartnerCards.find((item) => String(item.slug || "").trim().toLowerCase() === normalizedSlug) || null;
 }
 
+function getDefaultMarketingDemoCompany() {
+  return marketingPartnerCards[0] || null;
+}
+
 function resolvePublicCompanySlug(slug) {
   const demoCompany = getMarketingDemoCompanyBySlug(slug);
-  return demoCompany?.backendSlug || String(slug || "").trim();
+  if (demoCompany?.backendSlug) {
+    return demoCompany.backendSlug;
+  }
+
+  const normalizedSlug = String(slug || "").trim();
+  if (normalizedSlug) {
+    return normalizedSlug;
+  }
+
+  return getDefaultMarketingDemoCompany()?.backendSlug || "detail-crm-demo";
+}
+
+const storefrontHiddenValueSet = new Set(
+  [
+    "",
+    "новый центр",
+    "телефон уточняется",
+    "отзывы скоро появятся",
+    "отзывы уже собираются",
+    "новый центр в каталоге",
+    "локация уточняется",
+    "почта уточняется"
+  ].map((value) => normalizeStorefrontLookup(value))
+);
+
+function isHiddenStorefrontValue(value) {
+  const normalized = normalizeStorefrontLookup(value);
+  return !normalized || storefrontHiddenValueSet.has(normalized);
+}
+
+function getVisibleStorefrontValue(value) {
+  return isHiddenStorefrontValue(value) ? "" : String(value).trim();
+}
+
+async function loadPublicCompanyBySlug(rawSlug, options = {}) {
+  const { allowDefaultDemo = false, select = "*" } = options;
+  const normalizedSlug = String(rawSlug || "").trim();
+  const defaultDemoMeta = allowDefaultDemo && !normalizedSlug ? getDefaultMarketingDemoCompany() : null;
+  const requestedSlug = normalizedSlug || defaultDemoMeta?.slug || "";
+  const marketingMeta = getMarketingDemoCompanyBySlug(requestedSlug) || defaultDemoMeta || null;
+  const candidates = Array.from(
+    new Set([requestedSlug, marketingMeta?.backendSlug].filter(Boolean).map((item) => String(item).trim()))
+  );
+
+  if (!candidates.length) {
+    return {
+      companyData: null,
+      requestedSlug,
+      resolvedSlug: "",
+      marketingMeta,
+      error: null
+    };
+  }
+
+  const { data, error } = await supabase.from("companies").select(select).in("slug", candidates);
+
+  if (error) {
+    return {
+      companyData: null,
+      requestedSlug,
+      resolvedSlug: "",
+      marketingMeta,
+      error
+    };
+  }
+
+  const rows = data || [];
+  let companyData =
+    candidates
+      .map((candidate) => rows.find((item) => String(item.slug || "").trim().toLowerCase() === candidate.toLowerCase()))
+      .find(Boolean) || null;
+
+  if (!companyData) {
+    const knownStorefrontCard = storefrontCenterDirectoryIndex.get(normalizeStorefrontLookup(requestedSlug));
+    const fallbackCompanyNames = Array.from(
+      new Set([marketingMeta?.name, knownStorefrontCard?.name].filter(Boolean).map((item) => String(item).trim()))
+    );
+
+    if (fallbackCompanyNames.length) {
+      const { data: companyByNameRows, error: companyByNameError } = await supabase
+        .from("companies")
+        .select(select)
+        .in("name", fallbackCompanyNames);
+
+      if (companyByNameError) {
+        return {
+          companyData: null,
+          requestedSlug,
+          resolvedSlug: "",
+          marketingMeta,
+          error: companyByNameError
+        };
+      }
+
+      companyData =
+        fallbackCompanyNames
+          .map((candidate) => (companyByNameRows || []).find((item) => String(item.name || "").trim() === candidate))
+          .find(Boolean) || null;
+    }
+  }
+
+  const resolvedSlug = String(companyData?.slug || "").trim();
+  const shouldUseMarketingMeta = Boolean(companyData && marketingMeta?.backendSlug && resolvedSlug === String(marketingMeta.backendSlug).trim());
+
+  return {
+    companyData,
+    requestedSlug,
+    resolvedSlug,
+    marketingMeta: shouldUseMarketingMeta ? marketingMeta : null,
+    error: null
+  };
 }
 
 const marketingCatalogStats = [
@@ -1092,133 +1582,125 @@ const marketingCatalogListings = [
 ];
 
 const marketingPricingIntervals = [
-  { id: "monthly", label: "1 month" },
-  { id: "yearly", label: "1 year" }
+  { id: "monthly", label: "Помесячно" },
+  { id: "yearly", label: "Год -20%" }
 ];
 
 const marketingPricingPlans = {
   monthly: [
     {
       id: "basic",
-      name: "Basic",
+      name: "Free",
       badge: "",
       description: "Для первого старта в каталоге и аккуратного входа в CRM.",
-      price: "Free",
+      price: "€0",
       oldPrice: "",
-      note: "Без оплаты",
-      afterNote: "Подходит, чтобы зайти в каталог и проверить первую запись.",
+      note: "навсегда",
+      afterNote: "",
       featuresTitle: "Что входит",
       features: [
         "Карточка центра в каталоге",
         "До 30 заявок в месяц",
-        "Неограниченные услуги",
-        "Приём заявок с сайта",
-        "Базовый статус машины",
-        "Telegram-уведомления менеджеру"
+        "Базовая CRM",
+        "1 пользователь"
       ],
-      cta: "Выбрать пакет"
+      cta: "Начать бесплатно"
     },
     {
       id: "solo",
-      name: "Solo",
-      badge: "",
+      name: "Pro",
+      badge: "Популярный",
       description: "Для одного центра, который хочет уже не просто карточку, а рабочий контур.",
       price: "€6.25",
-      oldPrice: "€12.50",
+      oldPrice: "",
       note: "в месяц",
-      afterNote: "50% на первый период, затем стандартная ставка.",
+      afterNote: "",
       featuresTitle: "Всё из Basic плюс",
       features: [
-        "Неограниченные заявки",
-        "1 пользователь в CRM",
-        "Онлайн-запись 24/7",
-        "Клиентская status page",
-        "Telegram клиенту и команде",
-        "Базовая аналитика по потоку"
+        "Безлимит заявок",
+        "Telegram-уведомления",
+        "Фото и статусы",
+        "Роли и команда",
+        "Расписание и боксы"
       ],
-      cta: "Выбрать пакет"
+      cta: "Попробовать Pro"
     },
     {
       id: "professional",
-      name: "Professional",
-      badge: "Popular",
+      name: "Business",
+      badge: "",
       description: "Для сильного детейлинг-центра или автосервиса с командой и оплатами.",
       price: "€12.50",
-      oldPrice: "€24.99",
+      oldPrice: "",
       note: "в месяц",
-      afterNote: "Сниженная стартовая цена перед полным тарифом.",
+      afterNote: "",
       featuresTitle: "Всё из Solo плюс",
       features: [
-        "До 5 пользователей",
-        "Касса и статусы оплат",
-        "Фото до/после",
-        "Роли и доступы команды",
-        "Приоритет в каталоге",
-        "Расширенная аналитика по заявкам"
+        "Несколько центров",
+        "Сводная аналитика",
+        "Приоритетная поддержка",
+        "API и интеграции",
+        "Онбординг команды"
       ],
-      cta: "Выбрать пакет"
+      cta: "Связаться с нами"
     }
   ],
   yearly: [
     {
       id: "basic",
-      name: "Basic",
+      name: "Free",
       badge: "",
       description: "Для первого старта в каталоге и аккуратного входа в CRM.",
-      price: "Free",
+      price: "€0",
       oldPrice: "",
-      note: "Без оплаты",
-      afterNote: "Можно начать без оплаты и перейти на год позже.",
+      note: "навсегда",
+      afterNote: "",
       featuresTitle: "Что входит",
       features: [
         "Карточка центра в каталоге",
         "До 30 заявок в месяц",
-        "Неограниченные услуги",
-        "Приём заявок с сайта",
-        "Базовый статус машины",
-        "Telegram-уведомления менеджеру"
+        "Базовая CRM",
+        "1 пользователь"
       ],
-      cta: "Выбрать пакет"
+      cta: "Начать бесплатно"
     },
     {
       id: "solo",
-      name: "Solo",
-      badge: "",
+      name: "Pro",
+      badge: "Популярный",
       description: "Для одного центра, который хочет уже не просто карточку, а рабочий контур.",
-      price: "€5.21",
-      oldPrice: "€10.42",
-      note: "в месяц при оплате за год",
-      afterNote: "Годовая цена ниже, чем помесячное подключение.",
+      price: "€5.00",
+      oldPrice: "€6.25",
+      note: "в месяц",
+      afterNote: "",
       featuresTitle: "Всё из Basic плюс",
       features: [
-        "Неограниченные заявки",
-        "1 пользователь в CRM",
-        "Онлайн-запись 24/7",
-        "Клиентская status page",
-        "Telegram клиенту и команде",
-        "Базовая аналитика по потоку"
+        "Безлимит заявок",
+        "Telegram-уведомления",
+        "Фото и статусы",
+        "Роли и команда",
+        "Расписание и боксы"
       ],
-      cta: "Выбрать пакет"
+      cta: "Попробовать Pro"
     },
     {
       id: "professional",
-      name: "Professional",
-      badge: "Popular",
+      name: "Business",
+      badge: "",
       description: "Для сильного детейлинг-центра или автосервиса с командой и оплатами.",
-      price: "€10.41",
-      oldPrice: "€20.83",
-      note: "в месяц при оплате за год",
-      afterNote: "Годовая ставка для тех, кто уже запускает центр всерьёз.",
+      price: "€10.00",
+      oldPrice: "€12.50",
+      note: "в месяц",
+      afterNote: "",
       featuresTitle: "Всё из Solo плюс",
       features: [
-        "До 5 пользователей",
-        "Касса и статусы оплат",
-        "Фото до/после",
-        "Роли и доступы команды",
-        "Приоритет в каталоге",
-        "Расширенная аналитика по заявкам"
+        "Несколько центров",
+        "Сводная аналитика",
+        "Приоритетная поддержка",
+        "API и интеграции",
+        "Онбординг команды"
       ],
-      cta: "Выбрать пакет"
+      cta: "Связаться с нами"
     }
   ]
 };
@@ -1355,6 +1837,54 @@ function buildCommercialOwnerPackLines(context = {}, origin = "") {
   ].filter(Boolean);
 }
 
+function getCreatorWorkspaceGuide(activeView, context = {}) {
+  const companyName = context.companyName || "текущую компанию";
+  const requestName = context.requestName || companyName;
+  const commercialStage = context.commercialStage || "Не начато";
+  const billingStatus = context.billingStatus || "Не задан";
+  const currentStep = context.currentStep || "Смотреть текущий статус";
+  const primaryAction = context.primaryAction || "Открыть нужный блок";
+  const confirmedItems = context.confirmedItems?.filter(Boolean) || [];
+
+  if (activeView === "companies") {
+    return {
+      title: "Компании: один выбранный центр и быстрые действия",
+      now: `Сейчас открыт обзор компании ${companyName}. Здесь смотри статус компании, биллинг и быстрые ссылки.`,
+      where: "Ищи только блок `Выбранная компания`. Если нужно проверить связанный handoff, нажимай `Открыть handoff`.",
+      action: primaryAction,
+      confirmedItems
+    };
+  }
+
+  if (activeView === "subscriptions") {
+    return {
+      title: "Подписки: подтверждения по оплате и история изменений",
+      now: `Для ${companyName} сейчас биллинг: ${billingStatus}. Коммерческий этап: ${commercialStage}.`,
+      where: "Смотри сначала таблицу подписок, затем блок `Последние изменения по подпискам`. Именно там видно `Счёт / реквизиты отправлены` и `Оплата подтверждена`.",
+      action: primaryAction,
+      confirmedItems
+    };
+  }
+
+  if (activeView === "demo") {
+    return {
+      title: "Демо-заявки: handoff и коммерческий этап по owner-лиду",
+      now: `Для заявки ${requestName} сейчас этап: ${commercialStage}.`,
+      where: "Смотри карточку заявки. Вверху у неё есть `Commercial stage`, а внизу кнопки `Manual`, `Sent`, `Paid`.",
+      action: primaryAction,
+      confirmedItems
+    };
+  }
+
+  return {
+    title: "Обзор: куда смотреть в creator без блуждания",
+    now: `Сейчас главный живой фокус: ${companyName}. Следующий рабочий шаг: ${currentStep}.`,
+    where: "Если нужно открыть компанию, иди в `Компании`. Если нужно увидеть оплату и историю, иди в `Подписки`. Если нужен handoff и кнопки этапов, иди в `Демо-заявки`.",
+    action: primaryAction,
+    confirmedItems
+  };
+}
+
 const marketingBlogCategories = ["Все", "Статья", "Интервью", "Новости", "События"];
 
 const marketingBlogPosts = [
@@ -1439,14 +1969,24 @@ const serviceLabels = {
   "Consultatie pentru coating ceramic": "Консультация по керамике"
 };
 
-function formatCurrency(value) {
+function formatCurrency(value, language = i18n.language) {
+  const currentLanguage = getCurrentLanguageCode(language);
+  const suffix = currentLanguage === "ro" ? "lei" : "лей";
+  const locale = currentLanguage === "ro" ? "ro-RO" : "ru-RU";
+
   if (value == null || value === "") {
-    return "0 лей";
+    return `0 ${suffix}`;
   }
 
-  return `${new Intl.NumberFormat("ru-RU", {
+  return `${new Intl.NumberFormat(locale, {
     maximumFractionDigits: 0
-  }).format(Number(value))} лей`;
+  }).format(Number(value))} ${suffix}`;
+}
+
+function formatFromPrice(value, language = i18n.language) {
+  const currentLanguage = getCurrentLanguageCode(language);
+  const prefix = currentLanguage === "ro" ? "de la" : "от";
+  return `${prefix} ${formatCurrency(value, language)}`;
 }
 
 function parsePaymentAmountInput(value) {
@@ -1533,7 +2073,7 @@ function getPrimaryPaidActionConfig(item) {
   }
 
   if (activeStaffMembersCount === 0 || hasBlocker("members")) {
-    return { key: "starter_bundle", label: "Выдать starter bundle", note: "Сначала нужен хотя бы manager или master, чтобы запуск не висел на одном owner." };
+    return { key: "starter_bundle", label: "Выдать доступы", note: "Сначала нужен хотя бы manager или master, чтобы запуск не висел на одном owner." };
   }
 
   if (servicesCount === 0 || hasBlocker("services")) {
@@ -1545,13 +2085,13 @@ function getPrimaryPaidActionConfig(item) {
   }
 
   if (item.commercialStage === "manual_prepared") {
-    return { key: "invoice_sent", label: "Отметить счёт отправленным", note: "Manual billing уже собран, следующий шаг только отправить счёт владельцу." };
+    return { key: "invoice_sent", label: "Отметить счёт отправленным", note: "Пакет оплаты уже собран, следующий шаг только отправить счёт владельцу." };
   }
 
   if (item.readyPackEligible) {
     return {
       key: item.manualBillingRecommended ? "full_manual" : "ready_pack",
-      label: item.manualBillingRecommended ? "Full manual" : "Ready pack",
+      label: item.manualBillingRecommended ? "Запустить и перевести на оплату" : "Довести до запуска",
       note: item.manualBillingRecommended
         ? "Компания уже близко, можно закрыть типовой запуск одной creator-пачкой."
         : "Остались только типовые шаги, их лучше закрыть одним пакетом."
@@ -1563,7 +2103,7 @@ function getPrimaryPaidActionConfig(item) {
   }
 
   if (item.commercialStage === "not_started" || hasBlocker("billing")) {
-    return { key: "prepare_manual", label: "Подготовить manual billing", note: "Это первый коммерческий шаг, после него уже можно отправлять счёт владельцу." };
+    return { key: "prepare_manual", label: "Подготовить оплату", note: "Это первый коммерческий шаг, после него уже можно отправлять счёт владельцу." };
   }
 
   return { key: "open_company", label: "Открыть компанию", note: item.nextStep || "Нужно открыть компанию и посмотреть детали." };
@@ -1629,12 +2169,49 @@ const demoClientLabels = {
   "Baseline Check Client": "Контрольный клиент"
 };
 
+const technicalLeadCommentPatterns = [
+  /^mobile booking$/i,
+  /^(mobile|landing|web|public|telegram|whatsapp|instagram|facebook|manual)[-_ ]live[-_]\d{6,}$/i,
+  /^(mobile|landing|web|public|telegram|whatsapp|instagram|facebook|manual)[-_ ]request[-_]\d{6,}$/i
+];
+
 function formatClientName(value) {
   if (!value) {
     return "Клиент";
   }
 
   return demoClientLabels[value] || value;
+}
+
+function isTechnicalLeadCommentPart(value) {
+  const normalized = String(value || "").trim();
+  if (!normalized) {
+    return true;
+  }
+
+  return technicalLeadCommentPatterns.some((pattern) => pattern.test(normalized));
+}
+
+function sanitizeLeadComment(value) {
+  if (!value) {
+    return "";
+  }
+
+  const parts = String(value)
+    .split("·")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => !isTechnicalLeadCommentPart(part));
+
+  return parts.join(" · ").trim();
+}
+
+function getLeadClientDisplayName(lead) {
+  const rawName = [lead?.client_name, lead?.contact_name, lead?.clients?.name].find(
+    (value) => typeof value === "string" && value.trim()
+  );
+
+  return rawName ? formatClientName(rawName) : "";
 }
 
 function formatDate(value) {
@@ -1771,12 +2348,104 @@ function formatLabel(value) {
     .join(" ");
 }
 
+function formatPlatformSourceLabel(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+
+  if (!normalized) {
+    return "неизвестного источника";
+  }
+
+  if (normalized === "storefront demo-request") {
+    return "заявки с витрины";
+  }
+
+  if (normalized === "creator platform company form" || normalized === "creator platform companies") {
+    return "формы creator";
+  }
+
+  if (normalized === "manual real owner lead" || normalized === "owner lead") {
+    return "ручного лида";
+  }
+
+  return value;
+}
+
+function formatSubscriptionEventNote(note) {
+  const normalized = String(note || "").trim();
+
+  if (!normalized) {
+    return "Изменение без текстовой заметки.";
+  }
+
+  const directMap = {
+    "Creator confirmed first payment and activated paid billing.": "Оплата подтверждена, платный биллинг активирован",
+    "Creator sent invoice / payment instructions to the owner.": "Счёт и реквизиты отправлены владельцу",
+    "Creator prepared manual billing and owner payment pack.": "Подготовлен manual billing и пакет для оплаты",
+    "Subscription created from storefront demo-request.": "Подписка создана из заявки с витрины",
+    "Subscription created from manual real owner lead.": "Подписка создана из ручного лида",
+    "Creator paused the company after missing payment confirmation.": "Компания поставлена на паузу: нет подтверждения оплаты"
+  };
+
+  if (directMap[normalized]) {
+    return directMap[normalized];
+  }
+
+  const createdFromMatch = normalized.match(/^Подписка создана из (.+)\.$/i);
+  if (createdFromMatch) {
+    return `Подписка создана из ${formatPlatformSourceLabel(createdFromMatch[1])}`;
+  }
+
+  const ownerLoginMatch = normalized.match(/^Owner login создан автоматически из (.+)$/i);
+  if (ownerLoginMatch) {
+    return `Owner login создан автоматически из ${formatPlatformSourceLabel(ownerLoginMatch[1])}`;
+  }
+
+  return normalized;
+}
+
 function formatServiceName(value) {
   if (!value) {
     return "Не выбрана";
   }
 
   return serviceLabels[value] || value;
+}
+
+function isPublicStorefrontServiceName(value) {
+  const normalized = normalizeStorefrontLookup(value);
+  if (!normalized) {
+    return false;
+  }
+
+  return !["test", "demo", "onboarding", "qa", "internal"].some((token) => normalized.includes(token));
+}
+
+function getVisiblePublicServices(rows = []) {
+  return rows.filter((item) => isPublicStorefrontServiceName(item?.name));
+}
+
+function isPublicCatalogCompany(company) {
+  const normalizedSlug = normalizeStorefrontLookup(company?.slug);
+  const normalizedName = normalizeStorefrontLookup(company?.name);
+  const normalizedEmail = normalizeStorefrontLookup(company?.contact_email);
+
+  if (!company || company.status !== "active") {
+    return false;
+  }
+
+  if (company.is_demo) {
+    return false;
+  }
+
+  if (
+    normalizedSlug === "detail-crm-demo" ||
+    normalizedName.includes("demo center") ||
+    normalizedEmail.includes("owner.demo.")
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 function getLeadAmount(lead) {
@@ -1878,7 +2547,12 @@ function formatEventNote(note, payload, type) {
     return "Без дополнительного комментария.";
   }
 
-  const normalized = note.trim();
+  const cleanedNote = type === "note_added" ? sanitizeLeadComment(note) : String(note).trim();
+  if (!cleanedNote) {
+    return "";
+  }
+
+  const normalized = cleanedNote.trim();
 
   if (normalized === "Alerta Telegram pentru solicitare a fost trimisa managerului.") {
     return "Уведомление в Телеграм по заявке отправлено менеджеру.";
@@ -1905,7 +2579,7 @@ function formatEventNote(note, payload, type) {
   if (normalized.startsWith("Status changed from ")) {
     const match = normalized.match(/^Status changed from ([\w_]+) to ([\w_]+)$/i);
     if (match) {
-      return `Статус изменён с "${formatStatusName(match[1].toLowerCase())}" на "${formatStatusName(match[2].toLowerCase())}"`;
+      return `Статус изменён с "${payload?.from_label || formatStatusName(match[1].toLowerCase())}" на "${payload?.to_label || formatStatusName(match[2].toLowerCase())}"`;
     }
   }
 
@@ -2259,7 +2933,7 @@ function MiniIcon({ label, accent = false, variant = "" }) {
 function LogoWordmark({ inverse = false }) {
   return (
     <div className={inverse ? "logo-wordmark inverse" : "logo-wordmark"}>
-      <img src={detailLogo} alt="Логотип детейлинга" className="logo-mark" />
+      <img src={detailLogo} alt="DetailCRM логотип" className="logo-mark" loading="lazy" />
       <div className="logo-copy">
         <strong>Детейлинг</strong>
       </div>
@@ -2294,26 +2968,26 @@ const photoStageLabels = {
   after: "После"
 };
 
-function PublicCompanyPage() {
+function PublicCompanyPage({ session }) {
+  const { t, i18n: i18nInstance } = useTranslation();
   const location = useLocation();
   const cleanSlug = useMemo(() => {
     const parts = String(location.pathname || "")
       .split("/")
       .filter(Boolean);
 
-    if (parts[0] !== "s" || !parts[1]) {
+    if ((parts[0] !== "s" && parts[0] !== "catalog") || !parts[1]) {
       return "";
     }
 
     return decodeURIComponent(parts[1]).trim();
-  }, [location.pathname]);
-  const demoCompanyMeta = useMemo(() => getMarketingDemoCompanyBySlug(cleanSlug), [cleanSlug]);
-  const effectiveCompanySlug = useMemo(() => resolvePublicCompanySlug(cleanSlug), [cleanSlug]);
+  }, [location.pathname, location.search]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [company, setCompany] = useState(null);
   const [services, setServices] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [galleryItems, setGalleryItems] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -2324,6 +2998,7 @@ function PublicCompanyPage() {
       setCompany(null);
       setServices([]);
       setReviews([]);
+      setGalleryItems([]);
 
       if (!cleanSlug) {
         setError("Страница компании не найдена.");
@@ -2331,35 +3006,48 @@ function PublicCompanyPage() {
         return;
       }
 
-      const { data: companyData, error: companyError } = await supabase
-        .from("companies")
-        .select("id, name, slug, business_type, status, contact_phone, contact_email")
-        .eq("slug", effectiveCompanySlug)
-        .maybeSingle();
+      const {
+        companyData,
+        error: companyError,
+        marketingMeta: resolvedMarketingMeta
+      } = await loadPublicCompanyBySlug(cleanSlug, {
+        select: "id, name, slug, business_type, status, city, description, contact_phone, contact_email"
+      });
 
       if (!active) {
         return;
       }
 
       if (companyError || !companyData?.id || companyData.status !== "active") {
-        setError("Эта страница сейчас недоступна.");
+        const fallbackCompany = getFallbackStorefrontCompanyBySlug(cleanSlug);
+
+        if (!fallbackCompany) {
+          setError("Эта страница сейчас недоступна.");
+          setLoading(false);
+          return;
+        }
+
+        setCompany(fallbackCompany);
         setLoading(false);
         return;
       }
 
       setCompany(
-        demoCompanyMeta
+        resolvedMarketingMeta
           ? {
               ...companyData,
-              name: demoCompanyMeta.name,
+              name: resolvedMarketingMeta.name,
               slug: cleanSlug,
-              location: demoCompanyMeta.location,
-              hero_image: demoCompanyMeta.image
+              location: resolvedMarketingMeta.location,
+              hero_image: resolvedMarketingMeta.image
             }
           : companyData
       );
 
-      const [{ data: servicesData, error: servicesError }, { data: reviewsData, error: reviewsError }] = await Promise.all([
+      const [
+        { data: servicesData, error: servicesError },
+        { data: reviewsData, error: reviewsError }
+      ] = await Promise.all([
         supabase
           .from("services")
           .select("id, name, base_price, duration_minutes")
@@ -2382,7 +3070,7 @@ function PublicCompanyPage() {
       if (servicesError) {
         setError(servicesError.message || "Не удалось загрузить услуги.");
       } else {
-        setServices(servicesData || []);
+        setServices(getVisiblePublicServices(servicesData || []));
       }
 
       if (!reviewsError) {
@@ -2397,164 +3085,290 @@ function PublicCompanyPage() {
     return () => {
       active = false;
     };
-  }, [cleanSlug, demoCompanyMeta, effectiveCompanySlug]);
+  }, [cleanSlug]);
 
   const businessType = company?.business_type || "detailing";
   const publicCopy = publicBusinessTypeContent[businessType] || publicBusinessTypeContent.detailing;
-  const requestUrl = cleanSlug ? `/request?company_slug=${encodeURIComponent(cleanSlug)}` : "/request";
+  const companyDisplayName = getVisibleStorefrontValue(company?.name) || "Детейлинг-центр";
+  const requestUrl = cleanSlug ? buildLocalizedPath(`/request?company_slug=${encodeURIComponent(cleanSlug)}`) : buildLocalizedPath("/request");
   const averageRating = reviews.length
     ? (reviews.reduce((total, review) => total + Number(review.rating || 0), 0) / reviews.length).toFixed(1)
     : "";
-  const companyLocation = company?.location || "Локация уточняется";
+  const storefrontMeta = getStorefrontMetadata(company) || {};
+  const companyCity = getVisibleStorefrontValue(company?.city) || getVisibleStorefrontValue(storefrontMeta.city) || getVisibleStorefrontValue(company?.location);
+  const companyDistrict = getVisibleStorefrontValue(storefrontMeta.district);
+  const localizedCity = translateCityName(companyCity, i18nInstance.language);
+  const localizedDistrict = translateDistrictName(companyDistrict, i18nInstance.language);
+  const companyLocation = [localizedCity, localizedDistrict].filter(Boolean).join(" · ");
+  const companyHeroImage =
+    company?.hero_image ||
+    storefrontMeta.image ||
+    "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1600&q=80";
+  const mapQuery = encodeURIComponent([companyDisplayName, companyLocation].filter(Boolean).join(", "));
+  const mapUrl = `https://maps.google.com/?q=${mapQuery}`;
   const contactItems = [
-    { label: "Локация", value: companyLocation, action: null },
-    {
-      label: "Телефон",
-      value: company?.contact_phone || "Телефон уточняется",
-      action: company?.contact_phone ? { href: `tel:${company.contact_phone}`, label: "Позвонить" } : null
-    },
-    {
-      label: "Почта",
-      value: company?.contact_email || "Почта уточняется",
-      action: company?.contact_email ? { href: `mailto:${company.contact_email}`, label: "Написать" } : null
-    }
-  ];
+    companyLocation ? { label: "Локация", value: companyLocation, action: null } : null,
+    getVisibleStorefrontValue(company?.contact_phone)
+      ? {
+          label: "Телефон",
+          value: String(company.contact_phone).trim(),
+          action: { href: `tel:${company.contact_phone}`, label: "Позвонить" }
+        }
+      : null,
+    getVisibleStorefrontValue(company?.contact_email)
+      ? {
+          label: "Почта",
+          value: String(company.contact_email).trim(),
+          action: { href: `mailto:${company.contact_email}`, label: "Написать" }
+        }
+      : null
+  ].filter(Boolean);
+  const companyHeroDescription =
+    getVisibleStorefrontValue(company?.description) ||
+    getVisibleStorefrontValue(storefrontMeta.publicDescription) ||
+    "";
+  const companyDescription = company
+    ? storefrontMeta.seoDescription ||
+      `Запишитесь в ${companyDisplayName}${companyCity ? ` в ${companyCity}` : ""}. ${getStorefrontBusinessLabel(businessType)}. Онлайн-запись, статус машины, фото до/после. От ${services[0]?.base_price ? formatCurrency(services[0].base_price) : "€0"}.`
+    : "Страница центра DetailCRM.";
+  const featuredServices = services.slice(0, 3);
+  const proofItems = [
+    services.length ? `${services.length} активных услуг` : "",
+    averageRating ? `Рейтинг ${averageRating}` : "",
+    reviews.length ? `${reviews.length} отзывов от клиентов` : ""
+  ].filter(Boolean);
+  const companySchema = company
+    ? {
+        "@context": "https://schema.org",
+        "@type": "LocalBusiness",
+        name: companyDisplayName,
+        address: companyLocation ? `${companyLocation}, Молдова` : "Молдова",
+        telephone: company.contact_phone || "",
+        priceRange: "€€",
+        aggregateRating: averageRating
+          ? {
+              "@type": "AggregateRating",
+              ratingValue: averageRating,
+              reviewCount: reviews.length || 1
+            }
+          : undefined,
+        openingHours: "Mo-Su 08:00-20:00",
+        image: companyHeroImage,
+        url: buildAbsoluteMarketingUrl(`/catalog/${cleanSlug}`)
+      }
+    : null;
 
   return (
-    <div className="public-shell">
-      <PublicInstallHint />
-      <section className="public-company-page">
-        <div className="public-company-nav">
-          <NavLink to="/" className="auth-backlink">Вернуться на главную</NavLink>
-          <LogoWordmark />
-        </div>
+    <MarketingShell session={session}>
+      <SEOHead
+        title={company ? `${companyDisplayName}${localizedCity ? ` — ${localizedCity}` : ""} | DetailCRM` : `${t("nav.catalog")} DetailCRM | DetailCRM`}
+        description={companyDescription}
+        keywords={`${companyDisplayName}, ${companyCity || "Молдова"}, ${getStorefrontBusinessLabel(businessType)}, онлайн-запись`}
+        image={companyHeroImage}
+        type="website"
+        canonicalPath={`/catalog/${cleanSlug}`}
+        robots={!loading && (!company || error) ? "noindex,follow" : "index,follow"}
+        schema={companySchema}
+      />
+      <main className="storefront-main">
+        <section className="sf-center-page">
+          <div className="sf-container">
+            <div className="sf-center-backline">
+              <NavLink to={buildLocalizedPath("/")} className="auth-backlink">{t("common.home")}</NavLink>
+              <span className="sf-breadcrumb-sep">›</span>
+              <NavLink to={buildLocalizedPath("/catalog")} className="auth-backlink">{t("nav.catalog")}</NavLink>
+              <span className="sf-breadcrumb-sep">›</span>
+              <span className="sf-breadcrumb-current">{company ? companyDisplayName : t("nav.catalog")}</span>
+            </div>
 
-        {loading ? <div className="surface-card">Загружаем страницу компании...</div> : null}
-        {error ? <div className="notice notice-error">{error}</div> : null}
+            {loading ? <div className="surface-card">{t("catalog.loading")}</div> : null}
+            {error ? <div className="notice notice-error">{error}</div> : null}
 
-        {!loading && !error && company ? (
-          <div className="page-stack">
-            <section className="public-company-hero">
-              <div>
-                <span className="eyebrow">{businessTypeLabels[businessType] || "Автосервис"}</span>
-                <h1>{company.name}</h1>
-                <p>{publicCopy.description}</p>
-                <div className="public-company-actions">
-                  <NavLink to={requestUrl} className="button button-primary">
-                    Записаться
-                  </NavLink>
-                  {company.contact_phone ? (
-                    <a className="button button-outline" href={`tel:${company.contact_phone}`}>
-                      Позвонить
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-              <div className="public-company-score-card">
-                <span>Страница сервиса</span>
-                <strong>{averageRating || "Новый партнёр"}</strong>
-                <p>{reviews.length ? `${reviews.length} отзывов после реальных заказов` : "Отзывы появятся после завершённых работ."}</p>
-              </div>
-            </section>
-
-            <section className="public-company-strip">
-              <article>
-                <strong>Онлайн-заявка</strong>
-                <span>Клиент оставляет запрос с телефона.</span>
-              </article>
-              <article>
-                <strong>Статус по ссылке</strong>
-                <span>Видно этап, фото и готовность.</span>
-              </article>
-              <article>
-                <strong>Повторный визит</strong>
-                <span>Команда не теряет клиента после выдачи.</span>
-              </article>
-            </section>
-
-            <section className="surface-card">
-              <div className="section-title">
-                <div>
-                  <span className="eyebrow">Контакты</span>
-                  <h2>Как связаться и где находится сервис</h2>
-                </div>
-              </div>
-              <div className="public-company-contact-grid">
-                {contactItems.map((item) => (
-                  <article key={item.label} className="public-company-contact-card">
-                    <span>{item.label}</span>
-                    <strong>{item.value}</strong>
-                    {item.action ? (
-                      <a href={item.action.href} className="button button-outline">
-                        {item.action.label}
+            {!loading && !error && company ? (
+              <div className="sf-center-stack">
+                <section className="sf-center-hero-card">
+                  <div className="sf-center-hero-media">
+                    <img src={companyHeroImage} alt={`${companyDisplayName}${companyCity ? ` — ${companyCity}` : ""}`} loading="lazy" />
+                  </div>
+                  <div className="sf-center-hero-copy">
+                    <span className="sf-badge sf-badge-light">{translateBusinessTypeLabel(getStorefrontBusinessLabel(businessType), t)}</span>
+                    <h1>{companyDisplayName}</h1>
+                    {companyHeroDescription ? <p>{companyHeroDescription}</p> : null}
+                    <div className="sf-center-meta-pills">
+                      <span>{formatCompanyStatus(company.status)}</span>
+                      {localizedCity ? <span>{localizedCity}</span> : null}
+                      {localizedDistrict ? <span>{localizedDistrict}</span> : null}
+                      {averageRating ? <span>{`★ ${averageRating}`}</span> : null}
+                      {reviews.length ? <span>{`${reviews.length} ${t("common.reviews")}`}</span> : null}
+                    </div>
+                    <div className="sf-center-hero-actions">
+                      <NavLink to={requestUrl} className="storefront-button storefront-button-primary">
+                        {t("catalog.bookBtn")}
+                      </NavLink>
+                      {company.contact_phone ? (
+                        <a className="storefront-button storefront-button-ghost" href={`tel:${company.contact_phone}`}>
+                          {t("common.call", "Позвонить")}
+                        </a>
+                      ) : null}
+                      <a className="storefront-button storefront-button-ghost" href={mapUrl} target="_blank" rel="noreferrer">
+                        {t("common.openMap", "Открыть карту")}
                       </a>
-                    ) : (
-                      <span className="public-company-contact-note">Команда уточнит детали после заявки.</span>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </section>
+                    </div>
+                  </div>
+                </section>
 
-            <section className="surface-card">
-              <div className="section-title">
-                <div>
-                  <span className="eyebrow">Услуги</span>
-                  <h2>Что можно заказать</h2>
-                </div>
-              </div>
-              {services.length ? (
-                <div className="public-service-grid">
-                  {services.map((service) => (
-                    <article key={service.id} className="public-service-card">
-                      <strong>{formatServiceName(service.name)}</strong>
-                      <span>{service.base_price ? `от ${formatCurrency(service.base_price)}` : "Цена уточняется"}</span>
-                      <NavLink to={requestUrl} className="button button-outline">
-                        Выбрать
+                <section className="sf-center-highlight-grid">
+                  <article><strong>Онлайн-заявка</strong><p>Клиент оставляет запрос с телефона и сразу попадает в CRM центра.</p></article>
+                  <article><strong>Статус и фото</strong><p>После записи клиент видит прогресс работы, фото и готовность по ссылке.</p></article>
+                  <article><strong>Центр активен</strong><p>{[translateBusinessTypeLabel(getStorefrontBusinessLabel(businessType), t), companyLocation, "запись открыта прямо с этой страницы."].filter(Boolean).join(" · ")}</p></article>
+                </section>
+
+                <section className="sf-center-content-grid">
+                  <div className="sf-center-main-column">
+                    <article className="sf-center-panel">
+                      <div className="sf-center-panel-head">
+                        <div>
+                          <span className="sf-section-kicker">Доверие</span>
+                          <h2>Фото и визуальный proof</h2>
+                        </div>
+                      </div>
+                      {galleryItems.length ? (
+                        <div className="sf-center-gallery-grid">
+                          {galleryItems.slice(0, 4).map((attachment) => (
+                            <article key={attachment.id} className="sf-center-gallery-card">
+                              <img
+                                src={attachment.file_url}
+                                alt={`${companyDisplayName} · ${photoStageLabels[attachment.photo_stage || "after"] || "Фото работы"}`}
+                                loading="lazy"
+                              />
+                              <div className="sf-center-gallery-meta">
+                                <strong>{photoStageLabels[attachment.photo_stage || "after"] || "Фото"}</strong>
+                                <small>{formatDate(attachment.created_at)}</small>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="sf-center-proof-shell">
+                          <div className="sf-center-proof-list">
+                            {proofItems.map((item) => (
+                              <span key={item}>{item}</span>
+                            ))}
+                          </div>
+                          <p>Публичные фото появятся здесь, когда команда добавит клиентские материалы до и после работы.</p>
+                        </div>
+                      )}
+                    </article>
+
+                    <article className="sf-center-panel">
+                      <div className="sf-center-panel-head">
+                        <div>
+                          <span className="sf-section-kicker">Услуги</span>
+                          <h2>Что можно заказать</h2>
+                        </div>
+                      </div>
+                      {services.length ? (
+                        <div className="sf-center-service-list">
+                          {services.map((service) => (
+                            <article key={service.id} className="sf-center-service-item">
+                              <div>
+                                <strong>{formatServiceName(service.name)}</strong>
+                                <p>{service.duration_minutes ? `${service.duration_minutes} мин` : "Время уточняется"}</p>
+                              </div>
+                              <div>
+                                <span>{service.base_price ? formatFromPrice(service.base_price) : "Цена уточняется"}</span>
+                                <NavLink to={requestUrl}>Записаться</NavLink>
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="sf-empty-state">
+                          <strong>Услуги скоро появятся</strong>
+                          <p>Пока можно оставить заявку, а команда уточнит детали лично.</p>
+                        </div>
+                      )}
+                    </article>
+
+                    <article className="sf-center-panel">
+                      <div className="sf-center-panel-head">
+                        <div>
+                          <span className="sf-section-kicker">Отзывы</span>
+                          <h2>Что говорят клиенты</h2>
+                        </div>
+                      </div>
+                      {reviews.length ? (
+                        <div className="sf-center-reviews-grid">
+                          {reviews.map((review) => (
+                            <article key={review.id} className="sf-center-review-card">
+                              <strong>{"★".repeat(Number(review.rating || 0))}</strong>
+                              <p>{review.comment || "Клиент оставил оценку после завершения работы."}</p>
+                              <small>{formatDate(review.created_at)}</small>
+                            </article>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="sf-empty-state">
+                          <strong>Первые отзывы ещё собираются</strong>
+                          <p>Они появятся после завершённых заявок и выдачи автомобиля.</p>
+                        </div>
+                      )}
+                    </article>
+                  </div>
+
+                  <aside className="sf-center-side-column">
+                    <article className="sf-center-panel">
+                      <div className="sf-center-panel-head">
+                        <div>
+                          <span className="sf-section-kicker">Кратко</span>
+                          <h2>Главное по странице</h2>
+                        </div>
+                      </div>
+                      <div className="sf-center-proof-list">
+                        {featuredServices.length
+                          ? featuredServices.map((service) => (
+                              <span key={service.id}>
+                                {formatServiceName(service.name)} · {service.base_price ? formatFromPrice(service.base_price) : "цена уточняется"}
+                              </span>
+                            ))
+                          : proofItems.map((item) => <span key={item}>{item}</span>)}
+                      </div>
+                    </article>
+
+                    <article className="sf-center-panel">
+                      <div className="sf-center-panel-head">
+                        <div>
+                          <span className="sf-section-kicker">Контакты</span>
+                          <h2>Связь с центром</h2>
+                        </div>
+                      </div>
+                      <div className="sf-center-contact-list">
+                        {contactItems.map((item) => (
+                          <div key={item.label}>
+                            <span>{item.label}</span>
+                            <strong>{item.value}</strong>
+                            {item.action ? <a href={item.action.href}>{item.action.label}</a> : <a href={mapUrl} target="_blank" rel="noreferrer">Открыть карту</a>}
+                          </div>
+                        ))}
+                      </div>
+                    </article>
+
+                    <article className="sf-center-panel sf-center-cta-panel">
+                      <span className="sf-badge sf-badge-blue">Запись</span>
+                      <h3>Подтвердите удобное время без звонков</h3>
+                      <p>Откройте форму, выберите услугу и отправьте заявку прямо в CRM центра.</p>
+                      <NavLink to={requestUrl} className="storefront-button storefront-button-primary storefront-button-full">
+                        Открыть форму записи
                       </NavLink>
                     </article>
-                  ))}
-                </div>
-              ) : (
-                <div className="timeline-empty">Услуги скоро появятся на странице.</div>
-              )}
-            </section>
-
-            <section className="surface-card">
-              <div className="section-title">
-                <div>
-                  <span className="eyebrow">Отзывы</span>
-                  <h2>Что говорят клиенты</h2>
-                </div>
+                  </aside>
+                </section>
               </div>
-              {reviews.length ? (
-                <div className="public-review-grid">
-                  {reviews.map((review) => (
-                    <article key={review.id} className="public-review-card">
-                      <strong>{"★".repeat(Number(review.rating || 0))}</strong>
-                      <p>{review.comment || "Клиент оставил оценку после завершения работы."}</p>
-                      <small>{formatDate(review.created_at)}</small>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <div className="timeline-empty">Первые отзывы появятся после закрытых заявок.</div>
-              )}
-            </section>
-
-            <section className="public-company-final-cta">
-              <div>
-                <span className="eyebrow">Запись</span>
-                <h2>Оставьте заявку, а команда подтвердит детали</h2>
-              </div>
-              <NavLink to={requestUrl} className="button button-primary">
-                Открыть форму записи
-              </NavLink>
-            </section>
+            ) : null}
           </div>
-        ) : null}
-      </section>
-    </div>
+        </section>
+      </main>
+    </MarketingShell>
   );
 }
 
@@ -2868,7 +3682,7 @@ function PublicStatusPage({ token }) {
                         <div className="public-photo-grid">
                           {groupedAttachments[stageKey].map((attachment) => (
                             <article key={attachment.id} className="public-photo-card">
-                              <img src={attachment.file_url} alt={`Фото: ${photoStageLabels[stageKey]}`} className="public-photo-image" />
+                    <img src={attachment.file_url} alt={`Фото: ${photoStageLabels[stageKey]}`} className="public-photo-image" loading="lazy" />
                               <small>{formatDate(attachment.created_at)}</small>
                             </article>
                           ))}
@@ -3010,8 +3824,9 @@ function PublicInstallHint() {
 }
 
 function LoginPage({ onAuthenticated }) {
-  const loginShowcaseImage =
-    "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=1200&q=80";
+  const { t } = useTranslation();
+  const loginPageHead = buildAppPageHead("/login");
+  const loginShowcaseImage = "/images/login-dimaster-hero-clean.png";
   const location = useLocation();
   const queryCompanySlug = useMemo(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -3026,7 +3841,12 @@ function LoginPage({ onAuthenticated }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [companyInfo, setCompanyInfo] = useState(null);
-  const companyStatusHint = companyInfo ? companyStatusAccessHints[companyInfo.status] || null : null;
+  const companyStatusHint = companyInfo?.status
+    ? {
+        title: t(`companyStatus.${companyInfo.status}.title`, companyStatusAccessHints[companyInfo.status]?.title || ""),
+        description: t(`companyStatus.${companyInfo.status}.description`, companyStatusAccessHints[companyInfo.status]?.description || "")
+      }
+    : null;
   const isCompanyInactive = Boolean(companyInfo && companyInfo.status && companyInfo.status !== "active");
 
   useEffect(() => {
@@ -3071,7 +3891,7 @@ function LoginPage({ onAuthenticated }) {
 
     try {
       if (mode === "sign-up" && isCompanyInactive) {
-        throw new Error("Для этой компании новая регистрация сейчас отключена.");
+        throw new Error(t("login.signupDisabled"));
       }
 
       if (mode === "sign-up") {
@@ -3089,7 +3909,7 @@ function LoginPage({ onAuthenticated }) {
           throw signUpError;
         }
 
-        setMessage("Аккаунт создан. Если в проекте включено подтверждение почты, подтвердите адрес и затем войдите.");
+        setMessage(t("login.accountCreated"));
       } else {
         const { data, error: signInError } = await supabase.auth.signInWithPassword({
           email,
@@ -3103,7 +3923,7 @@ function LoginPage({ onAuthenticated }) {
         onAuthenticated(data.session);
       }
     } catch (submitError) {
-      setError(submitError.message || "Не удалось войти в систему.");
+      setError(submitError.message || t("login.loginError"));
     } finally {
       setLoading(false);
     }
@@ -3116,7 +3936,7 @@ function LoginPage({ onAuthenticated }) {
 
     try {
       if (mode === "sign-up" && isCompanyInactive) {
-        throw new Error("Для этой компании новая регистрация через Гугл сейчас отключена.");
+        throw new Error(t("login.googleSignupDisabled"));
       }
 
       const redirectTo = getAuthRedirectUrl();
@@ -3135,122 +3955,380 @@ function LoginPage({ onAuthenticated }) {
         throw oauthError;
       }
     } catch (submitError) {
-      setError(submitError.message || "Не удалось продолжить через Гугл.");
+      setError(submitError.message || t("login.googleError"));
       setGoogleLoading(false);
     }
   }
 
   return (
-    <div className="auth-shell">
-      <div className="auth-split">
-        <section className="auth-main-card">
-          <div className="auth-topbar">
-            <div className="auth-topbar-main">
-              <NavLink to="/" className="auth-backlink">Вернуться на главную</NavLink>
+    <div className="auth-shell auth-shell-login" style={{ minHeight: "100vh", background: "#ECFDF7" }}>
+      <SEOHead
+        title={loginPageHead.title}
+        description={loginPageHead.description}
+        canonicalPath="/login"
+        robots={loginPageHead.robots}
+      />
+      <div
+        className="auth-split auth-split-login"
+        style={{ minHeight: "100vh", display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", background: "#ECFDF7" }}
+      >
+        <section
+          className="auth-main-card auth-main-card-login"
+          style={{ background: "linear-gradient(180deg, #F4FBF8 0%, #ECFDF7 100%)", padding: "32px 24px", display: "flex", flexDirection: "column", minHeight: "100vh" }}
+        >
+          <div className="auth-topbar" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 32 }}>
+            <div className="auth-topbar-main" style={{ display: "flex", alignItems: "center", gap: 16 }}>
               <div className="auth-brand-anchor">
                 <LogoWordmark />
               </div>
             </div>
-            <span className="auth-locale-badge">RU</span>
+            <LanguageSwitcher compact />
           </div>
 
-        <div className="auth-copy">
-          <h1>{companyInfo ? `Вход в ${companyInfo.name}` : "Вход в систему"}</h1>
-          <p>
-            {companyInfo
-              ? `Рабочий вход для команды компании: ${businessTypeLabels[companyInfo.business_type] || "Автосервис"}.`
-              : "Управляйте заявками, клиентами и следующими контактами без лишней перегрузки."}
-          </p>
-        </div>
+              <div className="auth-main-body" style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div className="auth-login-content" style={{ width: "100%", maxWidth: 420 }}>
+              <div className="auth-mobile-hero" aria-hidden="true">
+                <picture>
+                  <source srcSet="/images/login-dimaster-hero-clean.webp" type="image/webp" />
+                  <img src={loginShowcaseImage} alt="" className="auth-mobile-hero-image" loading="lazy" />
+                </picture>
+                <div className="auth-mobile-hero-overlay" />
+                <div className="auth-mobile-hero-copy">
+                  <strong>{i18n.language === "ro" ? "Controlează centrul într-un singur loc" : "Управляйте центром в одном окне"}</strong>
+                  <span>{i18n.language === "ro" ? "Cereri, poze și statusuri într-un singur ecran" : "Заявки, фото и статусы в одном экране"}</span>
+                </div>
+              </div>
+              <NavLink to={buildLocalizedPath("/")} className="auth-backlink" style={{ marginBottom: 18, display: "inline-flex" }}>
+                ← {t("login.backHome")}
+              </NavLink>
+              <div className="auth-copy" style={{ marginBottom: 24 }}>
+                <h1 style={{ margin: "0 0 8px", fontSize: 32, lineHeight: 1.1, fontWeight: 800, color: "#0F172A" }}>
+                  {mode === "sign-up" ? t("login.signUpTitle") : t("login.signInTitle")}
+                </h1>
+                <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: "#64748B" }}>
+                  {companyInfo
+                    ? t("login.companySignInSubtitle", { companyName: companyInfo.name })
+                    : mode === "sign-up"
+                      ? t("login.signUpSubtitle")
+                      : t("login.signInSubtitle")}
+                </p>
+                {mode === "sign-in" ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+                    {[t("login.badgeRequests"), t("login.badgeNoCalls")].map((item) => (
+                      <span
+                        key={item}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          minHeight: 32,
+                          padding: "0 12px",
+                          borderRadius: 999,
+                          background: "#EFF6FF",
+                          color: "#1D4ED8",
+                          fontSize: 12,
+                          fontWeight: 700
+                        }}
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
 
-        <div className="auth-trust-row">
-          <span>CRM для автоуслуг</span>
-          <span>Вход для директора, менеджера и мастера</span>
-        </div>
+              {companyInfo ? (
+                <div
+                  className="public-company-badge auth-company-badge"
+                  style={{ marginBottom: 16, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 14, padding: 16 }}
+                >
+                  <strong>{companyInfo.name}</strong>
+                  <span>{translateBusinessTypeLabel(businessTypeLabels[companyInfo.business_type] || "Автосервис", t)}</span>
+                  <span>{t("login.companySlug")}: {companyInfo.slug}</span>
+                </div>
+              ) : null}
 
-          {companyInfo ? (
-            <div className="public-company-badge auth-company-badge">
-              <strong>{companyInfo.name}</strong>
-              <span>{businessTypeLabels[companyInfo.business_type] || "Автосервис"}</span>
-              <span>slug: {companyInfo.slug}</span>
+              {companyStatusHint ? (
+                <p className={`status-note ${isCompanyInactive ? "error" : "success"}`}>
+                  <strong>{companyStatusHint.title}.</strong> {companyStatusHint.description}
+                </p>
+              ) : null}
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: 8,
+                  padding: 6,
+                  marginBottom: 18,
+                  borderRadius: 16,
+                  background: "#F8FAFC",
+                  border: "1px solid #E2E8F0"
+                }}
+              >
+                {[
+                  { key: "sign-in", label: t("login.signInTab") },
+                  { key: "sign-up", label: t("login.signUpTab") }
+                ].map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setMode(item.key)}
+                    disabled={item.key === "sign-up" && isCompanyInactive}
+                    style={{
+                      height: 42,
+                      borderRadius: 12,
+                      border: "none",
+                      cursor: "pointer",
+                      background: mode === item.key ? "#2563EB" : "transparent",
+                      color: mode === item.key ? "#FFFFFF" : "#475569",
+                      fontSize: 14,
+                      fontWeight: 700,
+                      boxShadow: mode === item.key ? "0 12px 30px -18px rgba(37, 99, 235, 0.75)" : "none"
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <form className="auth-form" onSubmit={handleSubmit} style={{ display: "grid", gap: 16 }}>
+                {mode === "sign-up" ? (
+                  <label style={{ display: "grid", gap: 8, fontSize: 13, fontWeight: 600, color: "#334155" }}>
+                    {t("login.name")}
+                    <input
+                      value={fullName}
+                      onChange={(event) => setFullName(event.target.value)}
+                      placeholder={t("login.namePlaceholder")}
+                      required
+                      style={{ height: 44, borderRadius: 12, border: "1px solid #CBD5E1", padding: "0 14px", fontSize: 15 }}
+                    />
+                  </label>
+                ) : null}
+
+                <label style={{ display: "grid", gap: 8, fontSize: 13, fontWeight: 600, color: "#334155" }}>
+                  {t("login.email")}
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder={t("login.emailPlaceholder")}
+                    required
+                    style={{ height: 44, borderRadius: 12, border: "1px solid #CBD5E1", padding: "0 14px", fontSize: 15 }}
+                  />
+                </label>
+
+                <label style={{ display: "grid", gap: 8, fontSize: 13, fontWeight: 600, color: "#334155" }}>
+                  {t("login.password")}
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={t("login.passwordPlaceholder")}
+                    required
+                    style={{ height: 44, borderRadius: 12, border: "1px solid #CBD5E1", padding: "0 14px", fontSize: 15 }}
+                  />
+                </label>
+
+                <button
+                  type="submit"
+                  className="button button-primary button-full"
+                  disabled={loading}
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    background: "#2563EB",
+                    color: "#FFFFFF",
+                    fontSize: 15,
+                    fontWeight: 700,
+                    border: "none"
+                  }}
+                >
+                  {loading ? t("login.loading") : mode === "sign-up" ? t("login.signupBtn") : t("login.loginBtn")}
+                </button>
+              </form>
+
+              <div className="auth-divider" style={{ margin: "18px 0 14px", display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
+                <span style={{ fontSize: 12, fontWeight: 600, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                  {t("login.or")}
+                </span>
+                <span style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={googleLoading || (mode === "sign-up" && isCompanyInactive)}
+                style={{
+                  width: "100%",
+                  height: 44,
+                  borderRadius: 12,
+                  border: "1px solid #CBD5E1",
+                  background: "#FFFFFF",
+                  color: "#0F172A",
+                  fontSize: 15,
+                  fontWeight: 600,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 10,
+                  cursor: "pointer"
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: "50%",
+                    background: "conic-gradient(#4285F4 0 25%, #34A853 0 50%, #FBBC05 0 75%, #EA4335 0 100%)"
+                  }}
+                />
+                {googleLoading ? t("login.googleLoading") : mode === "sign-up" ? t("login.googleBtnSignup") : t("login.googleBtnSignin")}
+              </button>
+
+              <button
+                type="button"
+                style={{
+                  marginTop: 10,
+                  border: "none",
+                  background: "transparent",
+                  padding: 0,
+                  color: "#64748B",
+                  fontSize: 13,
+                  cursor: "pointer"
+                }}
+              >
+                {t("login.forgotPassword")}
+              </button>
+
+              <button
+                type="button"
+                className="button button-outline button-full"
+                onClick={() => setMode(mode === "sign-up" ? "sign-in" : "sign-up")}
+                disabled={mode !== "sign-in" && isCompanyInactive}
+                style={{
+                  width: "100%",
+                  height: 44,
+                  borderRadius: 12,
+                  background: "#FFFFFF",
+                  border: "1px solid #CBD5E1",
+                  color: "#0F172A",
+                  fontSize: 15,
+                  fontWeight: 600
+                }}
+              >
+                {mode === "sign-up" ? t("login.backToSignIn") : t("login.addCenterCta")}
+              </button>
+
+              {message ? <p className="status-note success">{message}</p> : null}
+              {error ? <p className="status-note error">{error}</p> : null}
             </div>
-          ) : null}
-
-          {companyStatusHint ? (
-            <p className={`status-note ${isCompanyInactive ? "error" : "success"}`}>
-              <strong>{companyStatusHint.title}.</strong> {companyStatusHint.description}
-            </p>
-          ) : null}
-
-          <div className="auth-switch">
-            <button type="button" className={mode === "sign-in" ? "active" : ""} onClick={() => setMode("sign-in")}>
-              Вход
-            </button>
-            <button
-              type="button"
-              className={mode === "sign-up" ? "active" : ""}
-              onClick={() => setMode("sign-up")}
-              disabled={isCompanyInactive}
-            >
-              Регистрация
-            </button>
           </div>
-
-          <form className="auth-form" onSubmit={handleSubmit}>
-            {mode === "sign-up" ? (
-              <label>
-                Имя
-                <input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Имя владельца или менеджера" required />
-              </label>
-            ) : null}
-
-            <label>
-              Почта
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="почта@пример.md" required />
-            </label>
-
-            <label>
-              Пароль
-              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Минимум 6 символов" required />
-            </label>
-
-            <button type="submit" className="button button-primary button-full" disabled={loading}>
-              {loading ? "Выполняется вход..." : mode === "sign-up" ? "Создать аккаунт" : "Войти"}
-            </button>
-          </form>
-
-          <div className="auth-divider">
-            <span>или</span>
-          </div>
-
-          <button type="button" className="button button-outline button-full" onClick={handleGoogleAuth} disabled={loading || googleLoading}>
-            {googleLoading ? "Подключаем Гугл..." : mode === "sign-up" ? "Продолжить через Гугл" : "Войти через Гугл"}
-          </button>
-
-          {message ? <p className="status-note success">{message}</p> : null}
-          {error ? <p className="status-note error">{error}</p> : null}
-
-          <p className="auth-legal">
-            Продолжая, вы принимаете условия использования и политику конфиденциальности.
-          </p>
         </section>
 
-      <aside className="auth-side-card">
-        <div className="auth-side-top">
-          <LogoWordmark inverse />
-        </div>
-        <div className="auth-side-media">
-          <img src={loginShowcaseImage} alt="Премиальный автомобиль после детейлинга" className="auth-side-image" />
-        </div>
-        <div className="auth-side-quote">
-          <p>После входа команда сразу видит заявки, загрузку и ближайшие действия без лишних звонков и ручных переписок.</p>
-          <span>Рабочий вход для владельца, менеджера и мастера</span>
-        </div>
-        <div className="auth-side-proof">
-          <strong>Один вход для всей команды</strong>
-          <p>Заявки, фото, статусы и оплаты остаются в одном рабочем контуре, а клиент видит понятное обновление по своей машине.</p>
-        </div>
-      </aside>
+        <aside className="auth-side-card" style={{ position: "relative", minHeight: "100vh", display: "block" }}>
+          <picture style={{ position: "absolute", inset: 0, display: "block" }}>
+            <source srcSet="/images/login-dimaster-hero-clean.webp" type="image/webp" />
+            <img
+              src={loginShowcaseImage}
+              alt={t("login.showcaseAlt")}
+              className="auth-side-image"
+              loading="lazy"
+              style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center center" }}
+            />
+          </picture>
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: "linear-gradient(180deg, rgba(2, 6, 23, 0.18) 0%, rgba(2, 6, 23, 0.08) 42%, rgba(2, 6, 23, 0.28) 100%)"
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: 112,
+              left: 70,
+              width: 330,
+              color: "#FFFFFF",
+              zIndex: 1
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                maxWidth: 310,
+                fontSize: 25,
+                lineHeight: 1.08,
+                fontWeight: 800,
+                letterSpacing: "-0.03em"
+              }}
+            >
+              {i18n.language === "ro" ? "Controlează centrul dintr-o singură fereastră" : "Управляйте центром в одном окне"}
+            </h2>
+            <div style={{ marginTop: 12, display: "grid", gap: 7, maxWidth: 330 }}>
+              {[
+                i18n.language === "ro" ? "Cereri, statusuri și poze într-un singur loc" : "Заявки, статусы и фото в одном месте",
+                i18n.language === "ro" ? "Notificări Telegram din prima zi" : "Telegram-уведомления с первого дня",
+                i18n.language === "ro" ? "Clientul vede statusul prin link" : "Клиент видит статус по ссылке"
+              ].map((item) => (
+                <div key={item} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, lineHeight: 1.25, fontWeight: 500 }}>
+                  <span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1, fontWeight: 700 }}>
+                    ✓
+                  </span>
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div
+            style={{
+              position: "absolute",
+              left: 40,
+              right: 40,
+              bottom: 88,
+              zIndex: 1,
+              borderRadius: 28,
+              border: "1px solid rgba(255,255,255,0.16)",
+              background: "rgba(15, 23, 42, 0.58)",
+              backdropFilter: "blur(18px)",
+              boxShadow: "0 24px 60px rgba(2, 6, 23, 0.28)",
+              padding: "24px 24px 22px"
+            }}
+          >
+            <p style={{ margin: 0, color: "rgba(255,255,255,0.96)", fontSize: 16, lineHeight: 1.6, fontWeight: 500 }}>
+              {i18n.language === "ro"
+                ? "„După conectarea Detail CRM, managerul a încetat să mai piardă cereri, iar clienții întreabă mai rar ce se întâmplă cu mașina.”"
+                : "“После подключения Detail CRM менеджер перестал терять заявки, а клиенты начали реже переспрашивать, что с машиной.”"}
+            </p>
+            <div style={{ marginTop: 22, display: "flex", alignItems: "center", gap: 14 }}>
+              <div
+                style={{
+                  width: 46,
+                  height: 46,
+                  borderRadius: "50%",
+                  background: "#2563EB",
+                  color: "#FFFFFF",
+                  display: "grid",
+                  placeItems: "center",
+                  fontSize: 16,
+                  fontWeight: 800
+                }}
+              >
+                ДМ
+              </div>
+              <div>
+                <div style={{ color: "#FFFFFF", fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>
+                  Дмитрий
+                </div>
+                <div style={{ color: "rgba(255,255,255,0.76)", fontSize: 15, lineHeight: 1.3 }}>
+                  {i18n.language === "ro" ? "Proprietar DiMASTER Detailing" : "Владелец DiMASTER Detailing"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );
@@ -3263,7 +4341,7 @@ function PublicRequestPage({ isAuthenticated }) {
     const searchParams = new URLSearchParams(location.search);
     return searchParams.get("company_slug")?.trim() || "";
   }, [location.search]);
-  const demoCompanyMeta = useMemo(() => getMarketingDemoCompanyBySlug(queryCompanySlug), [queryCompanySlug]);
+  const [resolvedCompanySlug, setResolvedCompanySlug] = useState("");
   const [companyInfo, setCompanyInfo] = useState(null);
   const [services, setServices] = useState([]);
   const [loadingServices, setLoadingServices] = useState(true);
@@ -3272,12 +4350,11 @@ function PublicRequestPage({ isAuthenticated }) {
   const [successMessage, setSuccessMessage] = useState("");
   const [step, setStep] = useState(1);
   const publicCompanySlug = (queryCompanySlug || import.meta.env.VITE_PUBLIC_COMPANY_SLUG || "").trim();
-  const effectiveCompanySlug = resolvePublicCompanySlug(publicCompanySlug);
   const [form, setForm] = useState({
     client_name: "",
     phone: "",
     email: "",
-    company_slug: effectiveCompanySlug,
+    company_slug: "",
     service_id: "",
     car_make: "",
     car_model: "",
@@ -3314,16 +4391,19 @@ function PublicRequestPage({ isAuthenticated }) {
       setCompanyInfo(null);
       setServices([]);
       setError("");
-      if (!effectiveCompanySlug) {
+      if (!publicCompanySlug) {
         setError("Для клиентской формы не настроена компания.");
         setLoadingServices(false);
         return;
       }
-      const { data: companyData, error: companyError } = await supabase
-        .from("companies")
-        .select("id, name, slug, business_type, status")
-        .eq("slug", effectiveCompanySlug)
-        .maybeSingle();
+      const {
+        companyData,
+        error: companyError,
+        marketingMeta: resolvedMarketingMeta,
+        resolvedSlug: liveCompanySlug
+      } = await loadPublicCompanyBySlug(publicCompanySlug, {
+        select: "id, name, slug, business_type, status"
+      });
 
       if (!active) {
         return;
@@ -3347,13 +4427,19 @@ function PublicRequestPage({ isAuthenticated }) {
         return;
       }
 
+      setResolvedCompanySlug(liveCompanySlug);
+      setForm((current) => ({
+        ...current,
+        company_slug: liveCompanySlug
+      }));
+
       setCompanyInfo(
-        demoCompanyMeta
+        resolvedMarketingMeta
           ? {
               ...companyData,
-              name: demoCompanyMeta.name,
+              name: resolvedMarketingMeta.name,
               slug: publicCompanySlug,
-              location: demoCompanyMeta.location
+              location: resolvedMarketingMeta.location
             }
           : companyData
       );
@@ -3383,7 +4469,7 @@ function PublicRequestPage({ isAuthenticated }) {
     return () => {
       active = false;
     };
-  }, [demoCompanyMeta, effectiveCompanySlug, publicCompanySlug]);
+  }, [publicCompanySlug]);
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -3470,7 +4556,7 @@ function PublicRequestPage({ isAuthenticated }) {
         client_name: "",
         phone: "",
         email: "",
-        company_slug: effectiveCompanySlug,
+        company_slug: resolvedCompanySlug,
         service_id: "",
         car_make: "",
         car_model: "",
@@ -3516,7 +4602,7 @@ function PublicRequestPage({ isAuthenticated }) {
             </div>
           ) : null}
           <div className="public-showcase-card">
-            <img src={showcaseImage} alt={publicCopy.imageAlt} className="public-showcase-image" />
+            <img src={showcaseImage} alt={publicCopy.imageAlt} className="public-showcase-image" loading="lazy" />
           </div>
           {isAuthenticated ? <p className="public-auth-hint">Вы уже в системе, поэтому новая заявка сразу появится в рабочем списке команды после отправки.</p> : null}
         </div>
@@ -3571,7 +4657,7 @@ function PublicRequestPage({ isAuthenticated }) {
                       >
                         <strong>{formatServiceName(service.name)}</strong>
                         <span>{service.duration_minutes ? `${service.duration_minutes} мин.` : "Время уточним"}</span>
-                        <p>{service.base_price ? `от ${service.base_price} лей` : "Стоимость уточним после осмотра"}</p>
+                        <p>{service.base_price ? formatFromPrice(service.base_price) : "Стоимость уточним после осмотра"}</p>
                       </button>
                     );
                   })}
@@ -3738,37 +4824,2385 @@ function PublicRequestPage({ isAuthenticated }) {
   );
 }
 
-function MarketingHeader({ session }) {
+function ClientAppTabIcon({ tab, active = false }) {
+  const stroke = active ? "#047857" : "#64748b";
+
+  if (tab === "home") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 10.5 12 4l8 6.5" fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M7.5 9.5v10h9v-10" fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
+  if (tab === "booking") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="4" y="6" width="16" height="14" rx="3" fill="none" stroke={stroke} strokeWidth="2" />
+        <path d="M8 4v4M16 4v4M4 10h16" fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (tab === "status") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8" fill="none" stroke={stroke} strokeWidth="2" />
+        <path d="M12 8v4l3 2" fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+
   return (
-    <header className="marketing-header">
-      <div className="marketing-header-inner">
-        <NavLink to="/" className="marketing-brand">
-          <img src={detailLogo} alt="Detail CRM" />
-          <div>
-            <strong>Detail CRM</strong>
-            <span>Платформа для автоуслуг</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="8.5" r="3.5" fill="none" stroke={stroke} strokeWidth="2" />
+      <path d="M5.5 19c1.4-3 4-4.5 6.5-4.5s5.1 1.5 6.5 4.5" fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ClientAppEmptyState({ icon = "○", title, text, actionLabel, onAction }) {
+  return (
+    <section className="client-app-empty">
+      <div className="client-app-empty-icon" aria-hidden="true">
+        {icon}
+      </div>
+      <h2>{title}</h2>
+      <p>{text}</p>
+      {actionLabel && onAction ? (
+        <button type="button" className="client-app-primary-button" onClick={onAction}>
+          {actionLabel}
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+function ClientAppFrame({ activeTab, onTabChange, companyName, profileName, children }) {
+  const navItems = [
+    { key: "home", label: "Главная" },
+    { key: "booking", label: "Запись" },
+    { key: "status", label: "Статус" },
+    { key: "profile", label: "Профиль" }
+  ];
+  const avatarLabel = (profileName || companyName || "D").trim().slice(0, 1).toUpperCase();
+
+  return (
+    <div className="client-app-stage">
+      <div className="client-app-frame">
+        <div className="client-app-statusbar">
+          <span>9:41</span>
+          <span>4G</span>
+        </div>
+
+        <header className="client-app-header">
+          <div className="client-app-brand">
+            <span className="client-app-brand-mark">DETAIL.</span>
+            <span className="client-app-brand-accent">CRM</span>
           </div>
-        </NavLink>
-        <nav className="marketing-nav">
-          <NavLink to="/">Главная</NavLink>
-          <NavLink to="/catalog">Каталог</NavLink>
-          <NavLink to="/pricing">Тарифы</NavLink>
-          <NavLink to="/blog">Блог</NavLink>
+          <div className="client-app-avatar" aria-hidden="true">
+            {avatarLabel}
+          </div>
+        </header>
+
+        <main className="client-app-content">{children}</main>
+
+        <nav className="client-app-bottom-nav" aria-label="Навигация клиента">
+          {navItems.map((item) => {
+            const isActive = item.key === activeTab;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className={`client-app-nav-item${isActive ? " active" : ""}`}
+                onClick={() => onTabChange(item.key)}
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+              >
+                <ClientAppTabIcon tab={item.key} active={isActive} />
+                <span className="client-app-nav-dot" />
+              </button>
+            );
+          })}
         </nav>
-        <div className="marketing-actions">
-          <NavLink to={session ? "/app" : "/login"} className="button button-outline">
-            {session ? "Вход для центра" : "Вход для центра"}
-          </NavLink>
-          <a href="/#marketing-contact" className="button button-primary">
-            Добавить свой центр
-          </a>
+      </div>
+    </div>
+  );
+}
+
+function MobilePublicRequestPage({ isAuthenticated }) {
+  const requestPageHead = buildAppPageHead("/request");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const queryCompanySlug = useMemo(() => {
+    const searchParams = new URLSearchParams(location.search);
+    return searchParams.get("company_slug")?.trim() || "";
+  }, [location.search]);
+  const defaultDemoMeta = useMemo(() => (!queryCompanySlug ? getDefaultMarketingDemoCompany() : null), [queryCompanySlug]);
+  const [resolvedCompanySlug, setResolvedCompanySlug] = useState("");
+  const [companyInfo, setCompanyInfo] = useState(null);
+  const [services, setServices] = useState([]);
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [step, setStep] = useState(1);
+  const [activeTab, setActiveTab] = useState("home");
+  const publicCompanySlug = (queryCompanySlug || import.meta.env.VITE_PUBLIC_COMPANY_SLUG || "").trim();
+  const [form, setForm] = useState({
+    client_name: "",
+    phone: "",
+    email: "",
+    company_slug: "",
+    service_id: "",
+    car_make: "",
+    car_model: "",
+    car_year: "",
+    car_plate: "",
+    source: "landing",
+    address: "",
+    comment: "",
+    preferred_date: "",
+    preferred_time: "",
+    estimated_price: "",
+    follow_up_at: "",
+    website: ""
+  });
+  const automationWebhookUrl = import.meta.env.VITE_AUTOMATION_WEBHOOK_URL;
+  const selectedService = useMemo(() => services.find((service) => service.id === form.service_id) || null, [form.service_id, services]);
+  const publicBusinessType = companyInfo?.business_type || "detailing";
+  const intakeConfig = publicBusinessTypeIntakeConfig[publicBusinessType] || publicBusinessTypeIntakeConfig.detailing;
+  const requestSteps = [
+    { id: 1, title: "Услуга" },
+    { id: 2, title: "Автомобиль" },
+    { id: 3, title: "Время" },
+    { id: 4, title: "Контакт" }
+  ];
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadServices() {
+      setLoadingServices(true);
+      setCompanyInfo(null);
+      setServices([]);
+      setError("");
+
+      if (!publicCompanySlug && !defaultDemoMeta?.slug) {
+        setError("Для этой ссылки ещё не настроен центр записи.");
+        setLoadingServices(false);
+        return;
+      }
+
+      const {
+        companyData,
+        error: companyError,
+        marketingMeta: resolvedMarketingMeta,
+        resolvedSlug: liveCompanySlug
+      } = await loadPublicCompanyBySlug(publicCompanySlug, {
+        allowDefaultDemo: true,
+        select: "id, name, slug, business_type, status, contact_phone, contact_email"
+      });
+
+      if (!active) {
+        return;
+      }
+
+      if (companyError) {
+        setError(companyError.message || "Не удалось открыть центр записи.");
+        setLoadingServices(false);
+        return;
+      }
+
+      if (!companyData?.id) {
+        setError("Этот центр записи пока недоступен.");
+        setLoadingServices(false);
+        return;
+      }
+
+      if (companyData.status !== "active") {
+        setError("Центр временно не принимает онлайн-заявки.");
+        setLoadingServices(false);
+        return;
+      }
+
+      setResolvedCompanySlug(liveCompanySlug);
+      setForm((current) => ({
+        ...current,
+        company_slug: liveCompanySlug
+      }));
+
+      setCompanyInfo(
+        resolvedMarketingMeta
+          ? {
+              ...companyData,
+              name: resolvedMarketingMeta.name,
+              slug: publicCompanySlug,
+              location: resolvedMarketingMeta.location
+            }
+          : companyData
+      );
+
+      const { data, error: servicesError } = await supabase
+        .from("services")
+        .select("*")
+        .eq("company_id", companyData.id)
+        .eq("is_active", true)
+        .order("name", { ascending: true });
+
+      if (!active) {
+        return;
+      }
+
+      if (servicesError) {
+        setError(servicesError.message || "Не удалось загрузить услуги.");
+      } else {
+        setServices(data || []);
+      }
+
+      setLoadingServices(false);
+    }
+
+    loadServices();
+
+    return () => {
+      active = false;
+    };
+  }, [defaultDemoMeta?.slug, publicCompanySlug]);
+
+  function updateField(event) {
+    const { name, value } = event.target;
+    setError("");
+    setForm((current) => ({
+      ...current,
+      [name]: value
+    }));
+  }
+
+  function pickService(serviceId) {
+    setError("");
+    setForm((current) => ({
+      ...current,
+      service_id: serviceId
+    }));
+  }
+
+  function goToNextStep() {
+    setError("");
+    if (step === 1 && !form.service_id) {
+      setError("Выберите услугу, чтобы продолжить.");
+      return;
+    }
+    if (step < 4) {
+      setStep((current) => current + 1);
+    }
+  }
+
+  function goToPrevStep() {
+    setError("");
+    setStep((current) => Math.max(1, current - 1));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    if (!form.service_id) {
+      setError("Выберите услугу, чтобы продолжить.");
+      setStep(1);
+      return;
+    }
+
+    if (!form.client_name.trim()) {
+      setError("Добавьте имя, чтобы команда знала, кого ожидать.");
+      setStep(4);
+      return;
+    }
+
+    if (!form.phone.trim()) {
+      setError("Добавьте телефон, чтобы подтвердить запись.");
+      setStep(4);
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const result = await submitPublicLead(supabase, form);
+
+      try {
+        await sendAutomationWebhook(automationWebhookUrl, {
+          event: "lead_created",
+          public_entry: true,
+          lead: result,
+          intake: {
+            client_name: form.client_name.trim(),
+            phone: form.phone.trim(),
+            source: form.source,
+            service_id: form.service_id || null
+          }
+        });
+      } catch (webhookError) {
+        setError(webhookError.message || "Заявка отправлена, но авто-уведомление сейчас не сработало.");
+      }
+
+      if (result?.public_status_token) {
+        navigate(`/status/${result.public_status_token}`, { replace: true });
+        return;
+      }
+
+      setSuccessMessage("Заявка отправлена. Команда уже видит её в системе.");
+      setActiveTab("booking");
+      setStep(1);
+    } catch (submitError) {
+      setError(submitError.message || "Не удалось отправить заявку. Попробуйте ещё раз.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const marketingMobileMeta = getMarketingDemoCompanyBySlug(publicCompanySlug) || defaultDemoMeta;
+  const companyDisplayName = companyInfo?.name || marketingMobileMeta?.name || "Detail CRM";
+  const companyLocation = companyInfo?.location || marketingMobileMeta?.location || "Chișinău";
+  const companyHeroImage =
+    getMarketingDemoCompanyBySlug(publicCompanySlug)?.image ||
+    defaultDemoMeta?.image ||
+    "https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80";
+  const featuredServices = services.slice(0, 4);
+  const selectedCarSummary = [form.car_make, form.car_model, form.car_year].filter(Boolean).join(" ");
+  const selectedTimeSummary = [form.preferred_date, form.preferred_time].filter(Boolean).join(" · ");
+
+  function renderHome() {
+    if (loadingServices) {
+      return <ClientAppEmptyState icon="⋯" title="Подготавливаем запись" text="Сейчас загрузим услуги и покажем ближайший клиентский сценарий." />;
+    }
+
+    if (error && !companyInfo) {
+      return (
+        <ClientAppEmptyState
+          icon="!"
+          title="Запись временно недоступна"
+          text={error}
+          actionLabel="Вернуться на главную"
+          onAction={() => navigate("/")}
+        />
+      );
+    }
+
+    return (
+      <div className="client-app-stack">
+        <section className="client-home-hero">
+          <span className="client-screen-label">Онлайн-запись</span>
+          <h1>Запишитесь без звонков</h1>
+          <p>
+            {companyDisplayName} · {companyLocation}
+          </p>
+          <button type="button" className="client-app-primary-button" onClick={() => setActiveTab("booking")}>
+            Создать заявку
+          </button>
+        </section>
+
+        <section className="client-showcase-card">
+          <img src={companyHeroImage} alt={companyDisplayName} className="client-showcase-image" loading="lazy" />
+          <div className="client-showcase-overlay">
+            <strong>{companyDisplayName}</strong>
+            <span>{services.length ? `${services.length} услуг онлайн` : "Онлайн-запись для автоуслуг"}</span>
+          </div>
+        </section>
+
+        <section className="client-section-card">
+          <div className="client-section-head">
+            <span className="client-screen-label">Услуги</span>
+            <strong>Что можно заказать</strong>
+          </div>
+          <div className="client-service-grid">
+            {featuredServices.length ? (
+              featuredServices.map((service, index) => (
+                <button
+                  key={service.id}
+                  type="button"
+                  className={`client-service-tile${form.service_id === service.id ? " selected" : ""}`}
+                  onClick={() => {
+                    pickService(service.id);
+                    setActiveTab("booking");
+                    setStep(1);
+                  }}
+                >
+                  <span className="client-service-icon" aria-hidden="true">
+                    {index === 0 ? "□" : index === 1 ? "◔" : index === 2 ? "+" : "▱"}
+                  </span>
+                  <strong>{formatServiceName(service.name)}</strong>
+                  <small>{service.base_price ? formatFromPrice(service.base_price) : "цена после осмотра"}</small>
+                </button>
+              ))
+            ) : (
+              <div className="client-inline-note">Услуги появятся здесь сразу после настройки прайса.</div>
+            )}
+          </div>
+        </section>
+
+        <section className="client-info-strip">
+          <span>Быстрый контакт</span>
+          <span>Сразу в систему</span>
+          <span>Авто-напоминания</span>
+        </section>
+
+        {isAuthenticated ? <div className="client-inline-note">Вы уже в системе, поэтому заявка сразу попадёт в рабочий список команды.</div> : null}
+      </div>
+    );
+  }
+
+  function renderBooking() {
+    if (loadingServices) {
+      return <ClientAppEmptyState icon="⋯" title="Подготавливаем шаги записи" text="Ещё немного, и можно будет выбрать услугу и время." />;
+    }
+
+    if (error && !companyInfo) {
+      return (
+        <ClientAppEmptyState
+          icon="!"
+          title="Форма пока закрыта"
+          text={error}
+          actionLabel="Вернуться на главную"
+          onAction={() => navigate("/")}
+        />
+      );
+    }
+
+    return (
+      <form className="client-app-stack" onSubmit={handleSubmit}>
+        <section className="client-section-card client-booking-card">
+          <span className="client-screen-title">Новая запись</span>
+          <div className="client-booking-meta">
+            <span>{companyDisplayName}</span>
+            <span>{requestSteps[step - 1].title}</span>
+          </div>
+
+          <div className="client-booking-progress">
+            {requestSteps.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`client-progress-pill${step === item.id ? " active" : ""}${step > item.id ? " done" : ""}`}
+                onClick={() => setStep(item.id)}
+                aria-label={item.title}
+              >
+                <span className="client-progress-pill-label">{item.title}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="client-step-heading">
+            <span>Шаг {step} / 4</span>
+            <strong>{requestSteps[step - 1].title}</strong>
+          </div>
+
+          <div className="client-booking-summary-strip">
+            <div className="client-booking-summary-item">
+              <span>Услуга</span>
+              <strong>{selectedService ? formatServiceName(selectedService.name) : "Выберите услугу"}</strong>
+            </div>
+            <div className="client-booking-summary-item">
+              <span>Авто</span>
+              <strong>{selectedCarSummary || "Добавите на следующем шаге"}</strong>
+            </div>
+            <div className="client-booking-summary-item">
+              <span>Время</span>
+              <strong>{selectedTimeSummary || "Согласуем слот"}</strong>
+            </div>
+          </div>
+
+          {error ? <div className="client-inline-error">{error}</div> : null}
+          {successMessage ? <div className="client-inline-success">{successMessage}</div> : null}
+
+          {step === 1 ? (
+            <div className="client-option-list">
+              {services.map((service) => {
+                const isSelected = form.service_id === service.id;
+                return (
+                  <button
+                    key={service.id}
+                    type="button"
+                    className={`client-option-card${isSelected ? " active" : ""}`}
+                    onClick={() => pickService(service.id)}
+                  >
+                    <span className="client-option-mark" aria-hidden="true" />
+                    <div className="client-option-copy">
+                      <strong>{formatServiceName(service.name)}</strong>
+                      <small>{service.duration_minutes ? `${service.duration_minutes} мин.` : "длительность уточним"}</small>
+                    </div>
+                    <div className="client-option-meta">
+                      <strong>{service.base_price ? formatFromPrice(service.base_price) : "цена после осмотра"}</strong>
+                      <small>{isSelected ? "Выбрано" : "Нажмите для выбора"}</small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {step === 2 ? (
+            <div className="client-form-fields">
+              <label>
+                Марка
+                <input name="car_make" value={form.car_make} onChange={updateField} placeholder={intakeConfig.makePlaceholder} />
+              </label>
+              <label>
+                Модель
+                <input name="car_model" value={form.car_model} onChange={updateField} placeholder={intakeConfig.modelPlaceholder} />
+              </label>
+              <div className="client-form-grid-two">
+                <label>
+                  Год
+                  <input name="car_year" type="number" min="1950" max="2100" value={form.car_year} onChange={updateField} placeholder={intakeConfig.yearPlaceholder} />
+                </label>
+                <label>
+                  Номер
+                  <input name="car_plate" value={form.car_plate} onChange={updateField} placeholder={intakeConfig.platePlaceholder} />
+                </label>
+              </div>
+            </div>
+          ) : null}
+
+          {step === 3 ? (
+            <div className="client-form-fields">
+              <div className="client-form-grid-two">
+                <label>
+                  Дата
+                  <input name="preferred_date" type="date" value={form.preferred_date} onChange={updateField} />
+                </label>
+                <label>
+                  Время
+                  <input name="preferred_time" value={form.preferred_time} onChange={updateField} placeholder={intakeConfig.timePlaceholder} />
+                </label>
+              </div>
+              <label>
+                Комментарий
+                <textarea name="comment" value={form.comment} onChange={updateField} rows="4" placeholder={intakeConfig.commentPlaceholder} />
+              </label>
+            </div>
+          ) : null}
+
+          {step === 4 ? (
+            <div className="client-form-fields">
+              <label>
+                Имя
+                <input name="client_name" value={form.client_name} onChange={updateField} placeholder="Как к вам обращаться" required />
+              </label>
+              <label>
+                Телефон
+                <input name="phone" value={form.phone} onChange={updateField} placeholder="+373" required />
+              </label>
+              <label>
+                Email
+                <input name="email" type="email" value={form.email} onChange={updateField} placeholder="email@пример.com" />
+              </label>
+
+              <div className="client-summary-card">
+                <span>Итог заявки</span>
+                <strong>{selectedService ? formatServiceName(selectedService.name) : "Услуга ещё не выбрана"}</strong>
+                <small>{selectedCarSummary || "Автомобиль можно уточнить в сообщении или звонке."}</small>
+                <small>
+                  {form.preferred_date || form.preferred_time
+                    ? [form.preferred_date, form.preferred_time].filter(Boolean).join(" · ")
+                    : "Удобное время согласуем вместе."}
+                </small>
+              </div>
+            </div>
+          ) : null}
+
+          <input type="hidden" name="service_id" value={form.service_id} onChange={updateField} />
+          <input
+            type="text"
+            name="website"
+            value={form.website}
+            onChange={updateField}
+            tabIndex="-1"
+            autoComplete="off"
+            aria-hidden="true"
+            className="honeypot-field"
+          />
+
+          <div className="client-booking-actions">
+            {step > 1 ? (
+              <button type="button" className="client-app-secondary-button" onClick={goToPrevStep} disabled={saving}>
+                Назад
+              </button>
+            ) : (
+              <span />
+            )}
+            {step < 4 ? (
+              <button type="button" className="client-app-primary-button" onClick={goToNextStep} disabled={saving || loadingServices}>
+                Далее
+              </button>
+            ) : (
+              <button type="submit" className="client-app-primary-button" disabled={saving || loadingServices}>
+                {saving ? "Отправляем..." : "Отправить заявку"}
+              </button>
+            )}
+          </div>
+        </section>
+      </form>
+    );
+  }
+
+  function renderStatusPlaceholder() {
+    return (
+      <ClientAppEmptyState
+        icon="◌"
+        title="Статус появится после заявки"
+        text="Когда запись будет создана, здесь откроется путь машины: принято, в работе, готово и выдано."
+        actionLabel="Создать заявку"
+        onAction={() => setActiveTab("booking")}
+      />
+    );
+  }
+
+  function renderProfilePlaceholder() {
+    return (
+      <div className="client-app-stack">
+        <section className="client-profile-card">
+          <div className="client-profile-hero">
+            <div className="client-profile-avatar" aria-hidden="true">
+              {companyDisplayName.slice(0, 1).toUpperCase()}
+            </div>
+            <div>
+              <strong>{companyDisplayName}</strong>
+              <span>{companyLocation}</span>
+            </div>
+          </div>
+
+          <div className="client-profile-menu">
+            <div className="client-profile-row">
+              <span>Мои заявки</span>
+              <strong>Откроются после первой записи</strong>
+            </div>
+            <div className="client-profile-row">
+              <span>Мои авто</span>
+              <strong>Сохраним после заполнения формы</strong>
+            </div>
+            <div className="client-profile-row">
+              <span>Уведомления</span>
+              <strong>Telegram и status-ссылка</strong>
+            </div>
+          </div>
+
+          <button type="button" className="client-app-primary-button" onClick={() => setActiveTab("booking")}>
+            Перейти к записи
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="client-app-shell">
+      <SEOHead
+        title={requestPageHead.title}
+        description={requestPageHead.description}
+        canonicalPath="/request"
+      />
+      <ClientAppFrame activeTab={activeTab} onTabChange={setActiveTab} companyName={companyDisplayName} profileName={form.client_name}>
+        {activeTab === "home" ? renderHome() : null}
+        {activeTab === "booking" ? renderBooking() : null}
+        {activeTab === "status" ? renderStatusPlaceholder() : null}
+        {activeTab === "profile" ? renderProfilePlaceholder() : null}
+      </ClientAppFrame>
+    </div>
+  );
+}
+
+function MobilePublicStatusPage({ token }) {
+  const statusPageHead = buildAppPageHead(`/status/${token || "request"}`);
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [statusData, setStatusData] = useState(null);
+  const [companyContact, setCompanyContact] = useState(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadStatus() {
+      if (!token) {
+        setError("Ссылка статуса неполная.");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+
+      const { data, error: rpcError } = await supabase.rpc("get_public_lead_status", { p_token: token });
+
+      if (!active) {
+        return;
+      }
+
+      if (rpcError) {
+        setError("Страница статуса не найдена или ссылка устарела.");
+        setStatusData(null);
+        setCompanyContact(null);
+      } else {
+        setStatusData(data);
+        if (data?.lead?.company_id) {
+          const { data: companyData } = await supabase
+            .from("companies")
+            .select("contact_phone")
+            .eq("id", data.lead.company_id)
+            .maybeSingle();
+
+          if (active) {
+            setCompanyContact(companyData?.contact_phone || null);
+          }
+        } else {
+          setCompanyContact(null);
+        }
+      }
+
+      setLoading(false);
+    }
+
+    loadStatus();
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const lead = statusData?.lead || null;
+  const client = statusData?.client || null;
+  const attachments = statusData?.attachments || [];
+  const businessType = lead?.business_type || "detailing";
+  const steps = getPublicStatusSteps(lead?.status);
+  const publicStatusGuidance = getPublicStatusSummaryGuidance(lead?.status);
+  const existingReview = statusData?.review || null;
+  const canLeaveReview = Boolean(lead && ["done", "paid", "delivered"].includes(lead.status));
+  const mobileLead = lead
+    ? {
+        ...lead,
+        services: { name: lead?.service_name || "" },
+        clients: client || {}
+      }
+    : null;
+  const attachmentGroups = splitMobileAttachments(attachments);
+  const mobileTimeline = getMobileTimelineSteps(mobileLead, attachments);
+  const centerPhone = String(companyContact || "").trim();
+  const centerCallHref = centerPhone ? `tel:${centerPhone.replace(/\s+/g, "")}` : "";
+
+  async function handlePublicReviewSubmit(event) {
+    event.preventDefault();
+    setReviewSaving(true);
+    setReviewMessage("");
+    setError("");
+
+    try {
+      const review = await submitPublicReview(supabase, token, reviewRating, reviewComment);
+      setStatusData((current) => ({
+        ...current,
+        review
+      }));
+      setReviewMessage("Спасибо. Отзыв сохранён.");
+    } catch (reviewError) {
+      setError(reviewError.message || "Не удалось сохранить отзыв.");
+    } finally {
+      setReviewSaving(false);
+    }
+  }
+
+  function renderStatus() {
+    if (loading) {
+      return (
+        <div className="mobile-shell">
+          <main className="mobile-screen mobile-screen-tight">
+            <section className="mobile-card mobile-empty">
+              <strong style={{ display: "block", fontSize: 20, marginBottom: 8 }}>Загружаем статус</strong>
+              <div className="mobile-muted">Сейчас покажем, что происходит с машиной и на каком этапе работа.</div>
+            </section>
+          </main>
+        </div>
+      );
+    }
+
+    if (error || !lead) {
+      return (
+        <div className="mobile-shell">
+          <main className="mobile-screen mobile-screen-tight">
+            <section className="mobile-card mobile-empty">
+              <strong style={{ display: "block", fontSize: 20, marginBottom: 8 }}>Статус пока недоступен</strong>
+              <div className="mobile-muted" style={{ marginBottom: 18 }}>
+                {error || "Ссылка не открылась. Попробуйте снова или запросите новую ссылку у сервиса."}
+              </div>
+              <button type="button" className="mobile-button" onClick={() => navigate("/request")}>
+                Открыть запись
+              </button>
+            </section>
+          </main>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mobile-shell">
+        <main className="mobile-screen" style={{ maxWidth: 460, width: "100%", margin: "0 auto" }}>
+          <section className="mobile-card mobile-card-gradient mobile-status-hero" style={{ marginBottom: 18 }}>
+            <div className="mobile-section-label" style={{ marginBottom: 10, color: "#047857" }}>Статус заказа</div>
+            <strong style={{ fontSize: 28, lineHeight: 1.05, display: "block" }}>{getMobileLeadCarTitle(mobileLead)}</strong>
+            <div style={{ marginTop: 8, color: "#475569" }}>
+              {getMobileServiceLabel(mobileLead)} · {lead?.company_name || "Detail CRM"}
+            </div>
+            <div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 10 }}>
+              <span className={`mobile-badge mobile-badge-${getMobileStatusTone(lead.status)}`}>{getMobileStatusLabel(lead.status)}</span>
+              {lead?.assigned_detailer_name ? (
+                <span className="mobile-badge mobile-badge-info">{lead.assigned_detailer_name}</span>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="mobile-card" style={{ marginBottom: 18 }}>
+            <div className="mobile-timeline">
+              {mobileTimeline.map((item, index) => (
+                <div
+                  key={item.key}
+                  className={`mobile-timeline-row${item.done ? " done" : ""}${item.active ? " active" : ""}`}
+                >
+                  <div className="mobile-timeline-marker">
+                    <span className="mobile-timeline-mark">{item.done ? "✓" : item.active ? "•" : "○"}</span>
+                    {index !== mobileTimeline.length - 1 ? <span className="mobile-timeline-line" /> : null}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>{item.label}</div>
+                    <small className="mobile-muted">{item.caption}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="mobile-card" style={{ marginBottom: 18 }}>
+            <div className="mobile-photo-grid">
+              <div>
+                <div className="mobile-section-label" style={{ marginBottom: 8 }}>Фото до</div>
+                <div className="mobile-photo-card">
+                  {attachmentGroups.before[0]?.file_url ? (
+                    <img src={attachmentGroups.before[0].file_url} alt="Фото до" />
+                  ) : (
+                    <div className="mobile-photo-placeholder">Фото до ещё не загружены</div>
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="mobile-section-label" style={{ marginBottom: 8 }}>Фото после</div>
+                <div className="mobile-photo-card">
+                  {attachmentGroups.after[0]?.file_url ? (
+                    <img src={attachmentGroups.after[0].file_url} alt="Фото после" />
+                  ) : (
+                    <div className="mobile-photo-placeholder">Фото после появятся позже</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="mobile-card" style={{ marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span className="mobile-avatar">{getMobileInitials(lead?.assigned_detailer_name || "DC")}</span>
+              <div style={{ flex: 1 }}>
+                <div className="mobile-muted" style={{ fontSize: 11 }}>Ваш мастер</div>
+                <strong style={{ fontSize: 15 }}>{lead?.assigned_detailer_name || "Мастер уточняется"}</strong>
+              </div>
+              <span className="mobile-muted">{centerPhone || "Телефон центра"}</span>
+            </div>
+          </section>
+
+          <section className="mobile-card" style={{ marginBottom: 18 }}>
+            <div className="mobile-section-label" style={{ marginBottom: 8 }}>Что сейчас</div>
+            <strong style={{ display: "block", fontSize: 18, marginBottom: 10 }}>{publicStatusGuidance.title}</strong>
+            <div className="mobile-muted" style={{ marginBottom: 14 }}>{publicStatusGuidance.text}</div>
+            <div className="mobile-grid mobile-grid-2">
+              <div className="mobile-card" style={{ padding: 14 }}>
+                <div className="mobile-section-label">Оплата</div>
+                <strong style={{ fontSize: 16 }}>{formatLeadPaymentSummary(lead)}</strong>
+              </div>
+              <div className="mobile-card" style={{ padding: 14 }}>
+                <div className="mobile-section-label">Время</div>
+                <strong style={{ fontSize: 16 }}>{lead?.preferred_time || "Уточняется"}</strong>
+              </div>
+            </div>
+          </section>
+
+          {centerCallHref ? (
+            <button
+              type="button"
+              className="mobile-button-ghost"
+              style={{ marginBottom: 18 }}
+              onClick={() => {
+                window.location.href = centerCallHref;
+              }}
+            >
+              Связаться с центром
+            </button>
+          ) : null}
+
+          <section className="mobile-card">
+            <div className="mobile-section-label" style={{ marginBottom: 8 }}>После выдачи</div>
+            <strong style={{ display: "block", fontSize: 18, marginBottom: 14 }}>Отзыв</strong>
+          {existingReview ? (
+            <div className="client-inline-success">
+              {"★".repeat(Number(existingReview.rating || 0))} {existingReview.comment || "Спасибо за обратную связь."}
+            </div>
+          ) : canLeaveReview ? (
+            <form className="client-review-form" onSubmit={handlePublicReviewSubmit}>
+              <label>
+                Оценка
+                <select value={reviewRating} onChange={(event) => setReviewRating(Number(event.target.value))}>
+                  {[5, 4, 3, 2, 1].map((rating) => (
+                    <option key={rating} value={rating}>
+                      {rating} из 5
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Комментарий
+                <textarea
+                  value={reviewComment}
+                  onChange={(event) => setReviewComment(event.target.value)}
+                  rows="3"
+                  placeholder="Как прошла работа с автомобилем?"
+                />
+              </label>
+              <button type="submit" className="client-app-primary-button" disabled={reviewSaving}>
+                {reviewSaving ? "Сохраняем..." : "Оставить отзыв"}
+              </button>
+              {reviewMessage ? <div className="client-inline-success">{reviewMessage}</div> : null}
+            </form>
+          ) : (
+            <div className="client-inline-note">Этот блок откроется после завершения работы и выдачи автомобиля.</div>
+          )}
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mobile-route-body" style={{ minHeight: "100vh" }}>
+      <SEOHead
+        title={statusPageHead.title}
+        description={statusPageHead.description}
+        canonicalPath={token ? `/status/${token}` : "/status"}
+        robots={statusPageHead.robots}
+      />
+      {renderStatus()}
+    </div>
+  );
+}
+
+const storefrontTopCategories = [
+  "Детейлинг",
+  "Автомойка",
+  "Шиномонтаж",
+  "Химчистка",
+  "Полировка",
+  "Автосервис"
+];
+
+const storefrontCenters = [
+  {
+    id: "cleanline",
+    name: "CleanLine",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Центр",
+    rating: "4.9",
+    reviews: 128,
+    from: "€25",
+    mark: "CL",
+    link: "/catalog/cleanline",
+    cover: "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)",
+    accent: "#1d4ed8",
+    tags: ["Онлайн-запись", "Детейлинг", "Полировка"]
+  },
+  {
+    id: "detail-brothers",
+    name: "Detail Brothers",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Ботаника",
+    rating: "4.8",
+    reviews: 96,
+    from: "€30",
+    mark: "DB",
+    link: "/catalog/detail-brothers",
+    cover: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
+    accent: "#2563eb",
+    tags: ["Онлайн-запись", "Химчистка", "Защита"]
+  },
+  {
+    id: "fast-lane-wash",
+    name: "Fast Lane Wash",
+    type: "Автомойка",
+    city: "Кагул",
+    district: "Центр",
+    rating: "4.8",
+    reviews: 86,
+    from: "€8",
+    mark: "FL",
+    link: "/catalog/fast-lane-wash",
+    cover: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)",
+    accent: "#0369a1",
+    tags: ["Онлайн-запись", "Мойка", "Воск"]
+  },
+  {
+    id: "garage-24",
+    name: "Garage 24",
+    type: "Шиномонтаж",
+    city: "Кишинёв",
+    district: "Рышкановка",
+    rating: "4.6",
+    reviews: 174,
+    from: "€15",
+    mark: "G24",
+    link: "/catalog/garage-24",
+    cover: "linear-gradient(135deg, #475569 0%, #1e293b 100%)",
+    accent: "#334155",
+    tags: ["Онлайн-запись", "Диагностика", "Шиномонтаж"]
+  },
+  {
+    id: "aqua-pro",
+    name: "Aqua Pro",
+    type: "Автомойка",
+    city: "Тирасполь",
+    district: "Центр",
+    rating: "4.8",
+    reviews: 140,
+    from: "€7",
+    mark: "AP",
+    link: "/catalog/aqua-pro",
+    cover: "linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%)",
+    accent: "#0369a1",
+    tags: ["Онлайн-запись", "Мойка", "Воск"]
+  },
+  {
+    id: "studio-glanz",
+    name: "Studio Glanz",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Буюканы",
+    rating: "5.0",
+    reviews: 64,
+    from: "€40",
+    mark: "SG",
+    link: "/catalog/studio-glanz",
+    cover: "linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)",
+    accent: "#1d4ed8",
+    tags: ["Онлайн-запись", "Оклейка", "Детейлинг"]
+  },
+  {
+    id: "boxberg",
+    name: "Boxberg",
+    type: "Шиномонтаж",
+    city: "Кагул",
+    district: "Центр",
+    rating: "4.5",
+    reviews: 88,
+    from: "€12",
+    mark: "BX",
+    link: "/catalog/boxberg",
+    cover: "linear-gradient(135deg, #64748b 0%, #334155 100%)",
+    accent: "#334155",
+    tags: ["Онлайн-запись", "Шиномонтаж", "Диагностика"]
+  },
+  {
+    id: "shine-lab",
+    name: "Shine Lab",
+    type: "Детейлинг",
+    city: "Унгены",
+    district: "Центр",
+    rating: "4.9",
+    reviews: 52,
+    from: "€28",
+    mark: "SL",
+    link: "/catalog/shine-lab",
+    cover: "linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%)",
+    accent: "#1d4ed8",
+    tags: ["Онлайн-запись", "Керамика", "Полировка"]
+  },
+  {
+    id: "royal-rinse",
+    name: "Royal Rinse",
+    type: "Автомойка",
+    city: "Кишинёв",
+    district: "Чеканы",
+    rating: "4.7",
+    reviews: 91,
+    from: "€9",
+    mark: "RR",
+    link: "/catalog/royal-rinse",
+    cover: "linear-gradient(135deg, #0f766e 0%, #14b8a6 100%)",
+    accent: "#0f766e",
+    tags: ["Онлайн-запись", "Мойка", "Салон"]
+  },
+  {
+    id: "ceramic-point",
+    name: "Ceramic Point",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Телецентр",
+    rating: "4.9",
+    reviews: 74,
+    from: "€38",
+    mark: "CP",
+    link: "/catalog/ceramic-point",
+    cover: "linear-gradient(135deg, #1e40af 0%, #2563eb 100%)",
+    accent: "#1d4ed8",
+    tags: ["Онлайн-запись", "Керамика", "Полировка"]
+  },
+  {
+    id: "pitstop-tyre",
+    name: "PitStop Tyre",
+    type: "Шиномонтаж",
+    city: "Кишинёв",
+    district: "Ботаника",
+    rating: "4.6",
+    reviews: 132,
+    from: "€14",
+    mark: "PT",
+    link: "/catalog/pitstop-tyre",
+    cover: "linear-gradient(135deg, #292524 0%, #57534e 100%)",
+    accent: "#44403c",
+    tags: ["Онлайн-запись", "Шины", "Балансировка"]
+  },
+  {
+    id: "urban-detail",
+    name: "Urban Detail",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Центр",
+    rating: "4.8",
+    reviews: 119,
+    from: "€27",
+    mark: "UD",
+    link: "/catalog/urban-detail",
+    cover: "linear-gradient(135deg, #1d4ed8 0%, #60a5fa 100%)",
+    accent: "#2563eb",
+    tags: ["Онлайн-запись", "Химчистка", "Полировка"]
+  },
+  {
+    id: "soap-district",
+    name: "Soap District",
+    type: "Автомойка",
+    city: "Кишинёв",
+    district: "Рышкановка",
+    rating: "4.7",
+    reviews: 104,
+    from: "€8",
+    mark: "SD",
+    link: "/catalog/soap-district",
+    cover: "linear-gradient(135deg, #0891b2 0%, #38bdf8 100%)",
+    accent: "#0369a1",
+    tags: ["Онлайн-запись", "Мойка", "Воск"]
+  },
+  {
+    id: "garage-club",
+    name: "Garage Club",
+    type: "Автосервис",
+    city: "Кишинёв",
+    district: "Чеканы",
+    rating: "4.5",
+    reviews: 87,
+    from: "€18",
+    mark: "GC",
+    link: "/catalog/garage-club",
+    cover: "linear-gradient(135deg, #334155 0%, #0f172a 100%)",
+    accent: "#1e293b",
+    tags: ["Онлайн-запись", "Сервис", "Диагностика"]
+  },
+  {
+    id: "velvet-coat",
+    name: "Velvet Coat",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Буюканы",
+    rating: "5.0",
+    reviews: 58,
+    from: "€42",
+    mark: "VC",
+    link: "/catalog/velvet-coat",
+    cover: "linear-gradient(135deg, #4338ca 0%, #8b5cf6 100%)",
+    accent: "#5b21b6",
+    tags: ["Онлайн-запись", "Защита", "Керамика"]
+  },
+  {
+    id: "rinse-room",
+    name: "Rinse Room",
+    type: "Автомойка",
+    city: "Кишинёв",
+    district: "Телецентр",
+    rating: "4.6",
+    reviews: 77,
+    from: "€7",
+    mark: "RM",
+    link: "/catalog/rinse-room",
+    cover: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)",
+    accent: "#0369a1",
+    tags: ["Онлайн-запись", "Мойка", "Экспресс"]
+  },
+  {
+    id: "master-wheel",
+    name: "Master Wheel",
+    type: "Шиномонтаж",
+    city: "Кишинёв",
+    district: "Скулянка",
+    rating: "4.7",
+    reviews: 143,
+    from: "€16",
+    mark: "MW",
+    link: "/catalog/master-wheel",
+    cover: "linear-gradient(135deg, #1f2937 0%, #4b5563 100%)",
+    accent: "#374151",
+    tags: ["Онлайн-запись", "Шиномонтаж", "Сезон"]
+  },
+  {
+    id: "blue-bay-detail",
+    name: "Blue Bay Detail",
+    type: "Детейлинг",
+    city: "Кишинёв",
+    district: "Ботаника",
+    rating: "4.8",
+    reviews: 66,
+    from: "€31",
+    mark: "BB",
+    link: "/catalog/blue-bay-detail",
+    cover: "linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%)",
+    accent: "#1d4ed8",
+    tags: ["Онлайн-запись", "Детейлинг", "Салон"]
+  },
+  {
+    id: "service-lane",
+    name: "Service Lane",
+    type: "Автосервис",
+    city: "Кишинёв",
+    district: "Центр",
+    rating: "4.5",
+    reviews: 112,
+    from: "€22",
+    mark: "SV",
+    link: "/catalog/service-lane",
+    cover: "linear-gradient(135deg, #1e293b 0%, #475569 100%)",
+    accent: "#334155",
+    tags: ["Онлайн-запись", "Сервис", "ТО"]
+  }
+];
+
+const marketingBlogImageBySlug = {
+  "kak-deteiling-centru-podnyat-sredniy-chek": "/images/blog-detailing-premium.png",
+  "5-oshibok-pri-prieme-zayavok-v-avtomoyke": "/images/hero-detailing.jpg",
+  "telegram-uvedomleniya-pochemu-klienty-vozvrashchayutsya": "/og-home.jpg",
+  "keramika-protiv-polirovki-chto-prodavat-dorozhe": "/images/blog-detailing-premium-alt.png",
+  "kak-nastroit-roli-v-komande-avtoservisa": "/og-home.jpg",
+  "pochemu-avtomoyke-vygodno-vesti-onlayn-katalog": "/images/hero-detailing.jpg",
+  "foto-do-posle-kak-instrument-prodazh-v-deteilinge": "/images/blog-detailing-premium.png",
+  "intervyu-s-vladelcem-avtocentra-chto-spasaet-smenu-v-sezon": "/og-home.jpg",
+  "shinomontazh-plus-crm-sezonnyy-potok-bez-haosa": "/images/blog-detailing-premium-alt.png"
+};
+
+function getMarketingBlogImage(slug) {
+  return marketingBlogImageBySlug[slug] || "/images/hero-detailing.jpg";
+}
+
+function AppleStoreIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M15.1 3.2c-.8.9-1.3 2.1-1.2 3.2 1.2.1 2.5-.6 3.3-1.5.8-.9 1.3-2.1 1.2-3.2-1.3-.1-2.5.6-3.3 1.5ZM18.9 12.7c0-2 1.6-3 1.7-3.1-1-1.4-2.6-1.6-3.2-1.6-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-3 .9-3.8 2.3-1.7 2.9-.4 7.2 1.2 9.4.8 1.1 1.7 2.4 2.9 2.4 1.1 0 1.6-.7 3-.7 1.4 0 1.8.7 3 .7 1.2 0 2-.9 2.8-2 .9-1.2 1.3-2.4 1.3-2.4-.1 0-2.5-1-2.5-5Z" />
+    </svg>
+  );
+}
+
+function GooglePlayIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 3.5 14.5 14 4 20.5V3.5Z" fill="#34A853" />
+      <path d="M14.5 14 18.2 10.3c1-.8 1-.1 0 .7L14.5 14Z" fill="#FBBC05" />
+      <path d="M4 3.5 18.2 10.3c1 .8 1 .1 0-.7L4 3.5Z" fill="#4285F4" />
+      <path d="M14.5 14 18.2 17.7c1 .8 1 .1 0-.7L14.5 14Z" fill="#EA4335" />
+    </svg>
+  );
+}
+
+function PwaCategoryIcon({ type }) {
+  const commonProps = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true" };
+
+  if (type === "detailing") {
+    return (
+      <svg {...commonProps}>
+        <path d="M6 15.5 8 9h8l2 6.5M7 15.5h10M8.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM15.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (type === "wash") {
+    return (
+      <svg {...commonProps}>
+        <path d="M12 5.5c2.2 2.8 4 5.1 4 7.2a4 4 0 1 1-8 0c0-2.1 1.8-4.4 4-7.2Z" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M9 14.5c.4 1 1.3 1.7 3 1.7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (type === "tyre") {
+    return (
+      <svg {...commonProps}>
+        <circle cx="12" cy="12" r="6.5" stroke="currentColor" strokeWidth="1.7" />
+        <circle cx="12" cy="12" r="2.5" stroke="currentColor" strokeWidth="1.7" />
+        <path d="M12 5.5v3M18.5 12h-3M12 18.5v-3M5.5 12h3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...commonProps}>
+      <path d="M6 8h12M8 5h8M7 11h10l1 7H6l1-7Z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function PwaNavIcon({ type }) {
+  const commonProps = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true" };
+
+  if (type === "catalog") {
+    return (
+      <svg {...commonProps}>
+        <path d="M5 7h14M5 12h14M5 17h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (type === "orders") {
+    return (
+      <svg {...commonProps}>
+        <rect x="5" y="6" width="14" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M8 4.5v3M16 4.5v3M5 10h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...commonProps}>
+      <circle cx="12" cy="8.5" r="3.2" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M6 18.5c1.4-2.6 3.4-3.9 6-3.9s4.6 1.3 6 3.9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const storefrontRealCompanyProfiles = {
+  cleanline: {
+    city: "Кишинёв",
+    district: "Центр",
+    tags: ["Онлайн-запись", "Полировка", "Керамика"],
+    mark: "CL",
+    rating: "4.9",
+    reviews: 128,
+    publicDescription: "Детейлинг-центр в центре Кишинёва с онлайн-записью, прозрачным статусом работ и понятной выдачей машины клиенту.",
+    seoDescription: "Запишитесь в CleanLine в Кишинёве. Детейлинг, полировка и керамика с онлайн-записью, статусом машины и понятной выдачей."
+  },
+  "detail-brothers": {
+    city: "Кишинёв",
+    district: "Ботаника",
+    tags: ["Онлайн-запись", "Химчистка", "Защита"],
+    mark: "DB",
+    rating: "4.8",
+    reviews: 96,
+    publicDescription: "Детейлинг-центр на Ботанике: химчистка, защита и аккуратная выдача через клиентскую запись без лишних звонков.",
+    seoDescription: "Detail Brothers в Кишинёве, район Ботаника. Детейлинг, химчистка и защитные услуги с онлайн-записью через DetailCRM."
+  },
+  "fast-lane-wash": {
+    city: "Кагул",
+    district: "Центр",
+    tags: ["Онлайн-запись", "Мойка", "Воск"],
+    mark: "FL",
+    rating: "4.8",
+    reviews: 86,
+    publicDescription: "Быстрая автомойка в Кагуле с живой карточкой услуг, онлайн-записью и понятным подтверждением времени.",
+    seoDescription: "Fast Lane Wash в Кагуле. Онлайн-запись на автомойку, быстрые услуги и понятное подтверждение через DetailCRM."
+  },
+  "garage-24": {
+    city: "Кишинёв",
+    district: "Рышкановка",
+    tags: ["Онлайн-запись", "Диагностика", "Шиномонтаж"],
+    mark: "G24",
+    rating: "4.6",
+    reviews: 174,
+    publicDescription: "Сервисная точка на Рышкановке для диагностики и шиномонтажа, где клиент может оставить заявку заранее и не теряться в очереди.",
+    seoDescription: "Garage 24 на Рышкановке, Кишинёв. Диагностика и шиномонтаж с онлайн-записью и живой карточкой центра."
+  },
+  "aqua-pro": {
+    city: "Тирасполь",
+    district: "Центр",
+    tags: ["Онлайн-запись", "Мойка", "Воск"],
+    mark: "AP",
+    rating: "4.8",
+    reviews: 140,
+    publicDescription: "Автомойка в центре Тирасполя с быстрой записью, понятной ценой и коротким клиентским путём без созвонов.",
+    seoDescription: "Aqua Pro в Тирасполе. Автомойка с онлайн-записью, быстрым подтверждением и живой карточкой услуг."
+  },
+  "studio-glanz": {
+    city: "Кишинёв",
+    district: "Буюканы",
+    tags: ["Оклейка", "Тонировка", "Детейлинг"],
+    mark: "SG",
+    rating: "5.0",
+    reviews: 64,
+    publicDescription: "Автостудия на Буюканах с оклейкой, тонировкой и детейлинг-услугами в одной карточке центра.",
+    seoDescription: "Studio Glanz в Кишинёве, Буюканы. Оклейка, тонировка и детейлинг с онлайн-записью через DetailCRM."
+  },
+  boxberg: {
+    city: "Кагул",
+    district: "Центр",
+    tags: ["Онлайн-запись", "Шиномонтаж", "Сервис"],
+    mark: "BX",
+    rating: "4.5",
+    reviews: 88,
+    publicDescription: "Точка шиномонтажа и сервиса в центре Кагула с понятной записью и быстрым приёмом машины в сезон.",
+    seoDescription: "Boxberg в Кагуле. Шиномонтаж и базовый автосервис с онлайн-записью и живой карточкой услуг."
+  },
+  "shine-lab": {
+    city: "Унгены",
+    district: "Центр",
+    tags: ["Керамика", "Полировка", "Защита"],
+    mark: "SL",
+    rating: "4.9",
+    reviews: 52,
+    publicDescription: "Детейлинг-студия в Унгенах с фокусом на керамике, полировке и защитных пакетах для аккуратной выдачи авто.",
+    seoDescription: "Shine Lab в Унгенах. Керамика, полировка и защитные пакеты с онлайн-записью через DetailCRM."
+  },
+  "north-bay-detailing-live-888743": {
+    city: "Кишинёв",
+    district: "",
+    tags: ["Онлайн-запись", "Керамика", "Детейлинг"],
+    mark: "NB",
+    rating: "5.0",
+    reviews: 12,
+    publicDescription: "Рабочий детейлинг-центр с реальным onboarding-путём: запись, согласование, фото и выдача машины проходят в одном клиентском контуре.",
+    seoDescription: "North Bay Detailing Live в Кишинёве. Детейлинг, керамика и работы по салону с онлайн-записью и статусом машины."
+  }
+};
+
+const storefrontRealCompanyMetadataIndex = (() => {
+  const index = new Map();
+
+  Object.entries(storefrontRealCompanyProfiles).forEach(([slug, payload]) => {
+    const normalizedSlug = normalizeStorefrontLookup(slug);
+    if (normalizedSlug) {
+      index.set(normalizedSlug, payload);
+    }
+  });
+
+  return index;
+})();
+
+const storefrontCenterDirectoryIndex = (() => {
+  const index = new Map();
+
+  storefrontCenters.forEach((item) => {
+    const normalizedId = normalizeStorefrontLookup(item.id);
+    if (normalizedId) {
+      index.set(normalizedId, item);
+    }
+
+    const normalizedName = normalizeStorefrontLookup(item.name);
+    if (normalizedName && !index.has(normalizedName)) {
+      index.set(normalizedName, item);
+    }
+  });
+
+  return index;
+})();
+
+function getBusinessTypeKeyFromStorefrontLabel(label = "") {
+  const normalized = normalizeStorefrontLookup(label);
+
+  if (normalized.includes("автомой")) return "car_wash";
+  if (normalized.includes("шиномон")) return "tire_service";
+  if (normalized.includes("сервис")) return "auto_service";
+  return "detailing";
+}
+
+function getFallbackStorefrontCompanyBySlug(slug) {
+  const fallbackCard = storefrontCenterDirectoryIndex.get(normalizeStorefrontLookup(slug));
+  if (!fallbackCard) {
+    return null;
+  }
+
+  return {
+    id: `fallback-${fallbackCard.id}`,
+    name: fallbackCard.name,
+    slug: fallbackCard.id,
+    business_type: getBusinessTypeKeyFromStorefrontLabel(fallbackCard.type),
+    status: "active",
+    contact_phone: "",
+    contact_email: "",
+    location: [fallbackCard.city, fallbackCard.district].filter(Boolean).join(" · "),
+    hero_image: ""
+  };
+}
+
+const storefrontHowItWorks = [
+  {
+    step: "Шаг 1",
+    title: "Найдите центр",
+    text: "Выбирайте по услуге, городу и рейтингу в каталоге."
+  },
+  {
+    step: "Шаг 2",
+    title: "Запишитесь онлайн",
+    text: "Выберите удобное время и услугу без созвонов и переписки."
+  },
+  {
+    step: "Шаг 3",
+    title: "Следите за статусом",
+    text: "Получайте подтверждение, статусы и фото результата в одном канале."
+  }
+];
+
+const storefrontPricingComparisonRows = [
+  { label: "Заявок в месяц", free: "30", pro: "Безлимит", business: "Безлимит" },
+  { label: "Количество центров", free: "1", pro: "1", business: "Несколько" },
+  { label: "Пользователи и роли", free: "1", pro: "Команда", business: "Команда +" },
+  { label: "Telegram-уведомления", free: "—", pro: "Да", business: "Да" },
+  { label: "Фото до / после", free: "—", pro: "Да", business: "Да" },
+  { label: "Расписание и боксы", free: "—", pro: "Да", business: "Да" },
+  { label: "Сводная аналитика", free: "—", pro: "—", business: "Да" },
+  { label: "API и интеграции", free: "—", pro: "—", business: "Да" },
+  { label: "Поддержка", free: "Email", pro: "Чат", business: "Приоритет" }
+];
+
+const storefrontHomeFaqItems = [
+  {
+    question: "Как записаться в детейлинг-центр онлайн?",
+    answer: "Найдите центр в каталоге DetailCRM, выберите услугу и удобное время. Запись занимает 2 минуты без звонков."
+  },
+  {
+    question: "Сколько стоит детейлинг в Кишинёве?",
+    answer: "Стоимость детейлинга в Кишинёве начинается от €25 за базовую обработку. Полный детейлинг обычно стоит от €80 до €150 в зависимости от пакета услуг."
+  },
+  {
+    question: "Как подключить CRM для автомойки?",
+    answer: "Зарегистрируйтесь на DetailCRM бесплатно. Базовый тариф — €0 навсегда. Первые 30 заявок в месяц можно вести без оплаты."
+  },
+  {
+    question: "Есть ли DetailCRM в Молдове?",
+    answer: "Да, DetailCRM — сервис для рынка Молдовы. Сейчас каталог собирает центры по Кишинёву и другим городам страны."
+  },
+  {
+    question: "Как клиент может следить за статусом машины?",
+    answer: "После приёма авто клиент получает ссылку в Telegram или SMS. По ней открывается статус-страница без регистрации с этапами, фото и готовностью."
+  }
+];
+
+const storefrontFaqItems = [
+  {
+    question: "Нужна ли карта для старта?",
+    answer: "Нет. Тариф Free бесплатен, карта нужна только когда центр уже переходит на платное подключение."
+  },
+  {
+    question: "Можно ли сменить тариф позже?",
+    answer: "Да. Центр может начать с базового контура, а потом перейти на Pro или Business без потери данных."
+  },
+  {
+    question: "Поддерживаете несколько центров?",
+    answer: "Да. Для сети предусмотрен Business-сценарий с общей аналитикой и отдельными кабинетами по точкам."
+  },
+  {
+    question: "На каком языке поддержка?",
+    answer: "Работаем на русском и румынском. Для крупных подключений можно отдельно договориться о рабочем формате запуска."
+  },
+  {
+    question: "Как работает годовая оплата?",
+    answer: "Годовая оплата снижает эквивалентную месячную ставку. Сумма фиксируется на весь оплаченный период."
+  }
+];
+
+const storefrontBlogCards = [
+  {
+    slug: "kak-deteiling-centru-podnyat-sredniy-chek",
+    category: "Продажи",
+    categoryAccent: "#1d4ed8",
+    title: "Как детейлинг-центру поднять средний чек без лишних скидок",
+    excerpt: "Разбираем по шагам: убрали потерянные заявки, перевели уведомления в Telegram и начали показывать клиентам фото до/после.",
+    author: "АМ",
+    authorName: "Андрей Мунтяну",
+    readTime: "7 мин",
+    dateLabel: "24 июня 2026",
+    publishedAt: "2026-06-24",
+    featuredLabel: "Главное за неделю",
+    cover: "linear-gradient(135deg, #1e40af 0%, #3b82f6 100%)",
+    icon: "money"
+  },
+  {
+    slug: "5-oshibok-pri-prieme-zayavok-v-avtomoyke",
+    category: "Кейсы",
+    categoryAccent: "#dc2626",
+    title: "5 ошибок при приёме заявок в автомойке",
+    excerpt: "Из-за чего теряются клиенты ещё до записи и как закрыть эти дыры за один день.",
+    author: "ИВ",
+    authorName: "Игорь В.",
+    readTime: "5 мин",
+    dateLabel: "20 июня 2026",
+    publishedAt: "2026-06-20",
+    cover: "linear-gradient(135deg, #dc2626 0%, #f97316 100%)",
+    icon: "warning"
+  },
+  {
+    slug: "telegram-uvedomleniya-pochemu-klienty-vozvrashchayutsya",
+    category: "Управление",
+    categoryAccent: "#0369a1",
+    title: "Telegram-уведомления: почему клиенты возвращаются",
+    excerpt: "Автоматические статусы поднимают повторные визиты и разгружают менеджера.",
+    author: "АМ",
+    authorName: "Андрей М.",
+    readTime: "6 мин",
+    dateLabel: "18 июня 2026",
+    publishedAt: "2026-06-18",
+    cover: "linear-gradient(135deg, #0369a1 0%, #06b6d4 100%)",
+    icon: "telegram"
+  },
+  {
+    slug: "keramika-protiv-polirovki-chto-prodavat-dorozhe",
+    category: "Продажи",
+    categoryAccent: "#7c3aed",
+    title: "Керамика против полировки: что продавать дороже",
+    excerpt: "Как объяснить клиенту ценность защитных покрытий и поднять средний чек.",
+    author: "ДС",
+    authorName: "Дмитрий С.",
+    readTime: "8 мин",
+    dateLabel: "15 июня 2026",
+    publishedAt: "2026-06-15",
+    cover: "linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)",
+    icon: "car"
+  },
+  {
+    slug: "kak-nastroit-roli-v-komande-avtoservisa",
+    category: "Управление",
+    categoryAccent: "#065f46",
+    title: "Как настроить роли в команде автосервиса",
+    excerpt: "Кто должен видеть заявки, статусы, оплату и историю работ внутри центра.",
+    author: "ЕК",
+    authorName: "Елена К.",
+    readTime: "5 мин",
+    dateLabel: "12 июня 2026",
+    publishedAt: "2026-06-12",
+    cover: "linear-gradient(135deg, #065f46 0%, #10b981 100%)",
+    icon: "team"
+  },
+  {
+    slug: "pochemu-avtomoyke-vygodno-vesti-onlayn-katalog",
+    category: "Кейсы",
+    categoryAccent: "#92400e",
+    title: "Почему автомойке выгодно вести онлайн-каталог с живыми карточками",
+    excerpt: "Каталог превращает случайный трафик в записи и помогает партнёрам получать поток без лишних звонков.",
+    author: "МД",
+    authorName: "Мария Д.",
+    readTime: "4 мин",
+    dateLabel: "10 июня 2026",
+    publishedAt: "2026-06-10",
+    cover: "linear-gradient(135deg, #92400e 0%, #f59e0b 100%)",
+    icon: "catalog"
+  },
+  {
+    slug: "foto-do-posle-kak-instrument-prodazh-v-deteilinge",
+    category: "Продажи",
+    categoryAccent: "#1e3a5f",
+    title: "Фото до/после как инструмент продаж в детейлинге",
+    excerpt: "Почему клиент платит больше когда видит результат до начала работы.",
+    author: "АМ",
+    authorName: "Андрей М.",
+    readTime: "6 мин",
+    dateLabel: "8 июня 2026",
+    publishedAt: "2026-06-08",
+    cover: "linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%)",
+    icon: "camera"
+  },
+  {
+    slug: "intervyu-s-vladelcem-avtocentra-chto-spasaet-smenu-v-sezon",
+    category: "Кейсы",
+    categoryAccent: "#111827",
+    title: "Интервью с владельцем автоцентра: что реально спасает смену в сезон",
+    excerpt: "Поговорили о загрузке мастеров, кассе, статусе машины и что владельцы хотят видеть каждый день.",
+    author: "RD",
+    authorName: "Редакция DetailCRM",
+    readTime: "9 мин",
+    dateLabel: "5 июня 2026",
+    publishedAt: "2026-06-05",
+    cover: "linear-gradient(135deg, #111827 0%, #374151 100%)",
+    icon: "microphone"
+  },
+  {
+    slug: "shinomontazh-plus-crm-sezonnyy-potok-bez-haosa",
+    category: "Управление",
+    categoryAccent: "#7f1d1d",
+    title: "Шиномонтаж + CRM: сезонный поток без хаоса",
+    excerpt: "Как не потерять клиентов в пиковый сезон и выстроить очередь без блокнота.",
+    author: "ИВ",
+    authorName: "Игорь В.",
+    readTime: "5 мин",
+    dateLabel: "1 июня 2026",
+    publishedAt: "2026-06-01",
+    cover: "linear-gradient(135deg, #7f1d1d 0%, #ef4444 100%)",
+    icon: "wheel"
+  }
+];
+
+function getStorefrontBlogPostBySlug(slug) {
+  const normalizedSlug = String(slug || "").trim().toLowerCase();
+  return storefrontBlogCards.find((item) => item.slug === normalizedSlug) || null;
+}
+
+function getStorefrontBlogBody(post) {
+  if (!post) {
+    return [];
+  }
+
+  return [
+    `${post.excerpt} Для центров Молдовы это особенно важно, потому что клиент принимает решение быстро и редко ждёт длинного созвона.`,
+    `В DetailCRM мы видим один и тот же паттерн: когда центр убирает ручной хаос на этапе записи, владелец получает более предсказуемую загрузку, а менеджер перестаёт терять клиентов между звонком, чатом и бумажным блокнотом.`,
+    `Следующий практический шаг после этого материала простой: откройте каталог, посмотрите как оформлены карточки центров, а потом соберите свой клиентский путь так, чтобы запись, статус машины и повторный визит были видны в одной системе.`
+  ];
+}
+
+function StorefrontBlogCoverIcon({ icon }) {
+  const commonProps = {
+    className: "sf-blog-cover-icon",
+    viewBox: "0 0 48 48",
+    fill: "none",
+    xmlns: "http://www.w3.org/2000/svg",
+    "aria-hidden": "true"
+  };
+
+  switch (icon) {
+    case "money":
+      return (
+        <svg {...commonProps}>
+          <circle cx="24" cy="24" r="14" stroke="currentColor" strokeWidth="3" />
+          <path d="M24 16v16M29 20.5c0-2-2.2-3.5-5-3.5s-5 1.5-5 3.5 1.7 3.1 5 3.5 5 1.5 5 3.5-2.2 3.5-5 3.5-5-1.5-5-3.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case "warning":
+      return (
+        <svg {...commonProps}>
+          <path d="M24 8 40 36H8L24 8Z" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+          <path d="M24 18v8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="24" cy="31" r="1.8" fill="currentColor" />
+        </svg>
+      );
+    case "telegram":
+      return (
+        <svg {...commonProps}>
+          <path d="M40 11 34.6 36.7c-.4 1.8-1.5 2.2-3 .9l-8.3-6.1-4 3.8c-.4.4-.8.8-1.6.8l.6-8.7 15.9-14.3c.7-.6-.1-.9-1-.3L13.6 25.1l-8.4-2.6c-1.8-.6-1.8-1.8.4-2.7l32.7-12.6c1.5-.6 2.9.3 2.4 3Z" fill="currentColor" />
+        </svg>
+      );
+    case "car":
+      return (
+        <svg {...commonProps}>
+          <path d="M40 30h-3l-2.2-6.5A5 5 0 0 0 30 20H18a5 5 0 0 0-4.8 3.5L11 30H8a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2a4 4 0 0 0 8 0h12a4 4 0 0 0 8 0h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2Z" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+          <circle cx="14" cy="37" r="2.5" fill="currentColor" />
+          <circle cx="34" cy="37" r="2.5" fill="currentColor" />
+        </svg>
+      );
+    case "team":
+      return (
+        <svg {...commonProps}>
+          <circle cx="17" cy="19" r="5" stroke="currentColor" strokeWidth="3" />
+          <circle cx="31" cy="17" r="4" stroke="currentColor" strokeWidth="3" />
+          <path d="M9 35c1.3-4.7 4.5-7 8-7s6.7 2.3 8 7M27 34c1-3.6 3.2-5.4 5.9-5.4 2 0 3.8.8 5.1 2.6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case "catalog":
+      return (
+        <svg {...commonProps}>
+          <rect x="10" y="11" width="28" height="26" rx="4" stroke="currentColor" strokeWidth="3" />
+          <path d="M17 18h14M17 24h14M17 30h9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case "camera":
+      return (
+        <svg {...commonProps}>
+          <rect x="9" y="16" width="30" height="20" rx="4" stroke="currentColor" strokeWidth="3" />
+          <path d="M16 16 19 12h10l3 4" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+          <circle cx="24" cy="26" r="6" stroke="currentColor" strokeWidth="3" />
+        </svg>
+      );
+    case "microphone":
+      return (
+        <svg {...commonProps}>
+          <rect x="18" y="10" width="12" height="20" rx="6" stroke="currentColor" strokeWidth="3" />
+          <path d="M14 24a10 10 0 0 0 20 0M24 34v6M18 40h12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    case "wheel":
+      return (
+        <svg {...commonProps}>
+          <circle cx="24" cy="24" r="12" stroke="currentColor" strokeWidth="3" />
+          <circle cx="24" cy="24" r="4" stroke="currentColor" strokeWidth="3" />
+          <path d="M24 12v8M24 28v8M12 24h8M28 24h8M16 16l5.6 5.6M32 32l-5.6-5.6M32 16l-5.6 5.6M16 32l5.6-5.6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+function getStorefrontCenterFallbackGradient(type) {
+  const normalized = String(type || "").toLowerCase();
+
+  if (normalized.includes("детейл")) return "linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%)";
+  if (normalized.includes("автомой")) return "linear-gradient(135deg, #064e3b 0%, #10b981 100%)";
+  if (normalized.includes("шиномон")) return "linear-gradient(135deg, #1c1917 0%, #57534e 100%)";
+  if (normalized.includes("химч")) return "linear-gradient(135deg, #4a1d96 0%, #7c3aed 100%)";
+  if (normalized.includes("полиров")) return "linear-gradient(135deg, #7c2d12 0%, #f97316 100%)";
+  if (normalized.includes("сервис")) return "linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)";
+  return "linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%)";
+}
+
+function StorefrontSedanIcon() {
+  return (
+    <svg viewBox="0 0 200 80" fill="currentColor" aria-hidden="true">
+      <path d="M180,50 L170,50 L165,35 Q155,20 140,20 L60,20 Q45,20 35,35 L30,50 L20,50 Q15,50 15,55 L15,60 Q15,65 20,65 L35,65 Q38,75 48,75 Q58,75 61,65 L139,65 Q142,75 152,75 Q162,75 165,65 L180,65 Q185,65 185,60 L185,55 Q185,50 180,50Z" />
+      <circle cx="48" cy="68" r="10" fill="currentColor" opacity="0.2" />
+      <circle cx="152" cy="68" r="10" fill="currentColor" opacity="0.2" />
+    </svg>
+  );
+}
+
+function normalizeStorefrontLookup(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function slugifyStorefrontText(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё]+/gi, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function buildStorefrontMark(name, slug) {
+  const source = String(name || slug || "").trim();
+  if (!source) {
+    return "DC";
+  }
+
+  const parts = source.split(/[\s-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] || ""}${parts[1][0] || ""}`.toUpperCase();
+  }
+
+  return source.slice(0, 2).toUpperCase();
+}
+
+function getStorefrontBusinessLabel(businessType) {
+  return businessTypeLabels[businessType] || "Автосервис";
+}
+
+function getStorefrontCoverGradient(businessType) {
+  if (businessType === "car_wash") {
+    return "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)";
+  }
+  if (businessType === "tire_service") {
+    return "linear-gradient(135deg, #475569 0%, #1e293b 100%)";
+  }
+  if (businessType === "auto_service") {
+    return "linear-gradient(135deg, #334155 0%, #0f172a 100%)";
+  }
+  return "linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)";
+}
+
+const storefrontMetadataIndex = (() => {
+  const index = new Map();
+
+  function register(key, payload) {
+    const normalizedKey = normalizeStorefrontLookup(key);
+    if (!normalizedKey || index.has(normalizedKey)) {
+      return;
+    }
+    index.set(normalizedKey, payload);
+  }
+
+  storefrontCenters.forEach((item) => {
+    const payload = {
+      city: item.city,
+      district: item.district,
+      image: null,
+      cover: item.cover,
+      tags: item.tags || [],
+      mark: item.mark,
+      rating: item.rating,
+      reviews: item.reviews
+    };
+    register(item.id, payload);
+    register(item.name, payload);
+    register(item.link, payload);
+  });
+
+  marketingPartnerCards.forEach((item) => {
+    const [city = "", district = ""] = String(item.location || "")
+      .split("·")
+      .map((part) => part.trim());
+    const payload = {
+      city: city || "Молдова",
+      district: district || "",
+      image: item.image || "",
+      tags: [],
+      mark: buildStorefrontMark(item.name, item.slug)
+    };
+    register(item.slug, payload);
+    register(item.backendSlug, payload);
+    register(item.name, payload);
+  });
+
+  marketingCatalogListings.forEach((item) => {
+    const payload = {
+      city: item.city,
+      district: item.district,
+      image: item.image || "",
+      tags: [item.category].filter(Boolean),
+      mark: buildStorefrontMark(item.name),
+      rating: String(item.rating || ""),
+      reviews: item.reviews || 0
+    };
+    register(item.name, payload);
+    register(`${item.city}-${item.category}`, payload);
+  });
+
+  return index;
+})();
+
+function getStorefrontMetadata(company) {
+  const realSlugMatch = storefrontRealCompanyMetadataIndex.get(normalizeStorefrontLookup(company?.slug));
+  if (realSlugMatch) {
+    return realSlugMatch;
+  }
+
+  const lookupKeys = [
+    company?.slug,
+    company?.name,
+    getMarketingDemoCompanyBySlug(company?.slug)?.name
+  ];
+
+  for (const key of lookupKeys) {
+    const match = storefrontMetadataIndex.get(normalizeStorefrontLookup(key));
+    if (match) {
+      return match;
+    }
+  }
+
+  return null;
+}
+
+function mapCompanyToStorefrontCard(company, serviceRows = [], reviewRows = []) {
+  const metadata = getStorefrontMetadata(company);
+  const businessLabel = getStorefrontBusinessLabel(company.business_type);
+  const visibleServices = getVisiblePublicServices(serviceRows);
+  const minPrice = visibleServices
+    .map((item) => Number(item.base_price || 0))
+    .filter((value) => Number.isFinite(value) && value > 0)
+    .sort((left, right) => left - right)[0];
+  const ratingValues = reviewRows
+    .map((item) => Number(item.rating || 0))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const rating = ratingValues.length
+    ? (ratingValues.reduce((total, value) => total + value, 0) / ratingValues.length).toFixed(1)
+    : metadata?.rating || "Новый";
+  const reviewCount = reviewRows.length || metadata?.reviews || 0;
+  const serviceTags = visibleServices
+    .map((item) => formatServiceName(item.name))
+    .filter(Boolean)
+    .slice(0, 3);
+  const tags = Array.from(new Set(["Онлайн-запись", ...serviceTags, ...(metadata?.tags || [])])).slice(0, 3);
+  const city = metadata?.city || "Молдова";
+  const resolvedCity = getVisibleStorefrontValue(company.city) || city;
+  const resolvedDescription = getVisibleStorefrontValue(company.description) || "";
+  const district = metadata?.district || "";
+  const slug = company.slug || slugifyStorefrontText(company.name) || company.id;
+  const image = metadata?.image || "";
+
+  return {
+    id: company.id,
+    slug,
+    link: `/catalog/${encodeURIComponent(slug)}`,
+    requestLink: `/request?company_slug=${encodeURIComponent(slug)}`,
+    name: company.name || "DetailCRM Center",
+    type: businessLabel,
+    city: resolvedCity,
+    district,
+    rating,
+    reviews: reviewCount,
+    from: minPrice ? formatCurrency(minPrice) : "Цена по запросу",
+    cover: metadata?.cover || getStorefrontCoverGradient(company.business_type),
+    image,
+    accent: "#2563eb",
+    tags: tags.length ? tags : [businessLabel],
+    mark: metadata?.mark || buildStorefrontMark(company.name, slug),
+    contactPhone: company.contact_phone || "",
+    contactEmail: company.contact_email || "",
+    description: resolvedDescription
+  };
+}
+
+function mergeStorefrontCards(primary = [], fallback = []) {
+  const items = [];
+  const seen = new Set();
+
+  [...primary, ...fallback].forEach((item) => {
+    const key = normalizeStorefrontLookup(item?.slug || item?.id || item?.link || item?.name);
+    if (!key || seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    items.push(item);
+  });
+
+  return items;
+}
+
+function useStorefrontDirectory() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadDirectory() {
+      setLoading(true);
+
+      const { data: companyRows, error: companyError } = await supabase
+        .from("companies")
+        .select("id, name, slug, business_type, status, city, description, contact_phone, contact_email, created_at")
+        .eq("status", "active")
+        .order("created_at", { ascending: false });
+
+      if (!active) {
+        return;
+      }
+
+      if (companyError || !companyRows?.length) {
+        setItems([]);
+        setLoading(false);
+        return;
+      }
+
+      const companyIds = companyRows.map((item) => item.id);
+      const [servicesResult, reviewsResult] = await Promise.allSettled([
+        supabase
+          .from("services")
+          .select("company_id, name, base_price")
+          .eq("is_active", true)
+          .in("company_id", companyIds),
+        supabase
+          .from("company_reviews")
+          .select("company_id, rating")
+          .eq("is_public", true)
+          .in("company_id", companyIds)
+      ]);
+
+      if (!active) {
+        return;
+      }
+
+      const serviceRows =
+        servicesResult.status === "fulfilled" && !servicesResult.value.error
+          ? servicesResult.value.data || []
+          : [];
+      const reviewRows =
+        reviewsResult.status === "fulfilled" && !reviewsResult.value.error
+          ? reviewsResult.value.data || []
+          : [];
+
+      const servicesByCompany = new Map();
+      const reviewsByCompany = new Map();
+
+      serviceRows.forEach((item) => {
+        if (!servicesByCompany.has(item.company_id)) {
+          servicesByCompany.set(item.company_id, []);
+        }
+        servicesByCompany.get(item.company_id).push(item);
+      });
+
+      reviewRows.forEach((item) => {
+        if (!reviewsByCompany.has(item.company_id)) {
+          reviewsByCompany.set(item.company_id, []);
+        }
+        reviewsByCompany.get(item.company_id).push(item);
+      });
+
+      setItems(
+        companyRows
+          .filter((company) => isPublicCatalogCompany(company))
+          .map((company) =>
+          mapCompanyToStorefrontCard(
+            company,
+            servicesByCompany.get(company.id) || [],
+            reviewsByCompany.get(company.id) || []
+          )
+        )
+      );
+      setLoading(false);
+    }
+
+    loadDirectory();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return {
+    items,
+    loading
+  };
+}
+
+function StorefrontCenterCard({ item, delay = 0, showConnectAction = false }) {
+  const { t, i18n: i18nInstance } = useTranslation();
+  const fallbackGradient = getStorefrontCenterFallbackGradient(item.type);
+  const displayType = translateBusinessTypeLabel(item.type, t);
+  const displayCity = translateCityName(item.city, i18nInstance.language);
+  const displayDistrict = translateDistrictName(item.district, i18nInstance.language);
+
+  return (
+    <NavLink
+      to={item.link}
+      className="sf-center-card"
+      style={{ transitionDelay: `${delay}s` }}
+    >
+      <div className="sf-center-card-cover">
+        {item.image ? (
+          <>
+            <img className="sf-center-card-image" src={item.image} alt={`${item.name} — ${displayCity}`} loading="lazy" />
+            <div className="sf-center-card-cover-overlay" aria-hidden="true" />
+          </>
+        ) : (
+          <div className="sf-center-card-fallback" style={{ background: fallbackGradient }}>
+            <StorefrontSedanIcon />
+            <span className="sf-center-card-mark-badge">{item.mark}</span>
+          </div>
+        )}
+        <span className="sf-center-card-type" style={{ color: item.image ? "#ffffff" : item.accent }}>
+          {displayType}
+        </span>
+        <span className="sf-center-card-rating">{item.rating === "Новый" ? t("common.newCenter") : `★ ${item.rating}`}</span>
+      </div>
+      <div className="sf-center-card-body">
+        <div className="sf-center-card-title-row">
+          <strong>{item.name}</strong>
+          <span className="sf-center-card-score">{item.reviews ? `${item.reviews} ${t("common.reviews")}` : t("common.newCenter")}</span>
+        </div>
+        <span className="sf-center-card-meta">
+          <span className="sf-mini-chip">MD</span>
+          {displayCity}
+          {displayDistrict ? ` · ${displayDistrict}` : ""}
+        </span>
+        <div className="sf-center-card-tags">
+          {item.tags.map((tag) => (
+            <span key={tag}>{translateStorefrontTag(tag, t)}</span>
+          ))}
+        </div>
+        <div className="sf-center-card-footer">
+          <div>
+            <small>{t("common.from")}</small> {item.from}
+          </div>
+          <div className="sf-center-card-actions">
+            <span className="sf-book-link">{t("catalog.bookBtn")}</span>
+            {showConnectAction ? <span className="sf-connect-link">{t("catalog.connectBtn")}</span> : null}
+          </div>
         </div>
       </div>
+    </NavLink>
+  );
+}
+
+function StorefrontScrollTopButton() {
+  const { t } = useTranslation();
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    function handleScroll() {
+      setVisible(window.scrollY > 300);
+    }
+
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  return (
+    <button
+      type="button"
+      className={`storefront-scroll-top${visible ? " visible" : ""}`}
+      aria-label={t("common.toTop")}
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+    >
+      ↑
+    </button>
+  );
+}
+
+function StorefrontFooter({ session }) {
+  const { t } = useTranslation();
+  return (
+    <footer className="storefront-footer">
+      <div className="sf-container storefront-footer-inner">
+        <div className="storefront-footer-brand">
+          <StorefrontLogo />
+          <p>{t("footer.description")}</p>
+        </div>
+        <div className="storefront-footer-links">
+          <div>
+            <strong>{t("footer.forClients")}</strong>
+            <NavLink to={buildLocalizedPath("/catalog")}>{t("footer.catalogLink")}</NavLink>
+            <NavLink to={buildLocalizedPath("/blog")}>{t("nav.blog")}</NavLink>
+            <NavLink to={buildLocalizedPath("/request")}>{t("footer.onlineBooking")}</NavLink>
+          </div>
+          <div>
+            <strong>{t("footer.forCenters")}</strong>
+            <NavLink to={session ? "/app" : buildLocalizedPath("/login")}>{t("footer.login")}</NavLink>
+            <NavLink to="/login?tab=register">{t("footer.addCenter")}</NavLink>
+            <NavLink to={buildLocalizedPath("/pricing")}>{t("footer.pricing")}</NavLink>
+          </div>
+          <div>
+            <strong>{t("footer.company")}</strong>
+            <NavLink to="/site-policy">{t("footer.about")}</NavLink>
+            <NavLink to="/privacy">{t("footer.privacy")}</NavLink>
+            <NavLink to="/terms">{t("footer.terms")}</NavLink>
+          </div>
+        </div>
+      </div>
+      <div className="sf-container storefront-footer-legal">
+        <span>{t("footer.copyright")}</span>
+        <span>{t("footer.location")}</span>
+      </div>
+    </footer>
+  );
+}
+
+function StorefrontLogo() {
+  return (
+    <span className="storefront-logo">
+      <span className="storefront-logo-mark">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="#2563EB" />
+          <path d="M9.5 22.5 18 8" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M15.5 24 21 14" stroke="rgba(255,255,255,0.55)" strokeWidth="3.2" strokeLinecap="round" />
+        </svg>
+      </span>
+      <span className="storefront-logo-copy">
+        <strong>Detail<span>CRM</span></strong>
+      </span>
+    </span>
+  );
+}
+
+function MarketingHeader({ session }) {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  const navItems = [
+    { to: "/", label: t("nav.home") },
+    { to: "/catalog", label: t("nav.catalog") },
+    { to: "/jobs", label: t("nav.jobs") },
+    { to: "/pricing", label: t("nav.pricing") },
+    { to: "/blog", label: t("nav.blog") }
+  ];
+
+  return (
+    <header className="storefront-header">
+      <div className="sf-container storefront-header-inner">
+        <NavLink to="/" className="storefront-brand" aria-label="Detail CRM">
+          <StorefrontLogo />
+        </NavLink>
+        <nav className="storefront-nav">
+          {navItems.map((item) => (
+            item.href ? (
+              <a key={item.href} href={item.href} className="storefront-nav-link">
+                {item.label}
+              </a>
+            ) : (
+              <NavLink
+                key={item.to}
+                to={buildLocalizedPath(item.to)}
+                className={({ isActive }) => `storefront-nav-link${isActive ? " active" : ""}`}
+                end={item.to === "/"}
+              >
+                {item.label}
+              </NavLink>
+            )
+          ))}
+        </nav>
+        <div className="storefront-header-actions">
+          <LanguageSwitcher />
+          <NavLink to={session ? "/app" : buildLocalizedPath("/login")} className="storefront-button storefront-button-ghost">
+            {t("nav.login")}
+          </NavLink>
+          <NavLink to="/login?tab=register" className="storefront-button storefront-button-primary">
+            {t("nav.addCenter")}
+          </NavLink>
+        </div>
+        <button
+          type="button"
+          className="storefront-menu-toggle"
+          aria-label={t("nav.openMenu")}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((current) => !current)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+      </div>
+      {menuOpen ? (
+        <div className="storefront-mobile-menu">
+          <div className="sf-container storefront-mobile-menu-inner">
+            {navItems.map((item) => (
+              item.href ? (
+                <a key={item.href} href={item.href} className="storefront-mobile-link">
+                  {item.label}
+                </a>
+              ) : (
+                <NavLink
+                  key={item.to}
+                  to={buildLocalizedPath(item.to)}
+                  className={({ isActive }) => `storefront-mobile-link${isActive ? " active" : ""}`}
+                  end={item.to === "/"}
+                >
+                  {item.label}
+                </NavLink>
+              )
+            ))}
+            <LanguageSwitcher compact />
+            <NavLink to={session ? "/app" : buildLocalizedPath("/login")} className="storefront-button storefront-button-ghost storefront-button-full">
+              {t("nav.login")}
+            </NavLink>
+            <NavLink to="/login?tab=register" className="storefront-button storefront-button-primary storefront-button-full">
+              {t("nav.addCenter")}
+            </NavLink>
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }
 
-function MarketingShell({ session, children }) {
+function MarketingShell({ session, children, hideFooter = false }) {
+  const { i18n: i18nInstance } = useTranslation();
+  const location = useLocation();
+
   useEffect(() => {
     const nodes = Array.from(document.querySelectorAll(".reveal-on-scroll"));
     if (!nodes.length) {
@@ -3790,59 +7224,20 @@ function MarketingShell({ session, children }) {
     nodes.forEach((node) => observer.observe(node));
 
     return () => observer.disconnect();
-  }, []);
+  }, [i18nInstance.resolvedLanguage, i18nInstance.language, location.pathname, location.search]);
 
   return (
-    <div className="marketing-page">
+    <div className="storefront-page">
       <MarketingHeader session={session} />
       {children}
-      <footer className="marketing-footer">
-        <div className="marketing-footer-inner">
-          <div className="marketing-footer-brand">
-            <div className="marketing-footer-logo">D</div>
-            <div>
-              <strong>Detail CRM</strong>
-              <p>Платформа для автоуслуг · CRM, запись, статус машины и касса в одном продукте.</p>
-            </div>
-          </div>
-          <div className="marketing-footer-columns">
-            <div className="marketing-footer-links">
-              <strong>Платформа</strong>
-              <NavLink to="/catalog">Каталог</NavLink>
-              <NavLink to="/pricing">Тарифы</NavLink>
-              <NavLink to="/blog">Блог</NavLink>
-              <NavLink to={session ? "/app" : "/login"}>{session ? "CRM" : "Вход"}</NavLink>
-            </div>
-            <div className="marketing-footer-links">
-              <strong>Для центра</strong>
-              <a href="/#marketing-contact">Добавить свой центр</a>
-              <a href="/request">Форма клиента</a>
-              <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer">Telegram</a>
-            </div>
-            <div className="marketing-footer-links">
-              <strong>Документы</strong>
-              <NavLink to="/site-policy">Политика сайта</NavLink>
-              <NavLink to="/terms">Условия обслуживания</NavLink>
-              <NavLink to="/privacy">Политика конфиденциальности</NavLink>
-              <NavLink to="/cookies">Политика файлов cookie</NavLink>
-            </div>
-          </div>
-        </div>
-        <div className="marketing-footer-legal">
-          <span>© Detail CRM 2026. Все права защищены. · Live 2026-06-18 v2</span>
-          <div className="marketing-footer-legal-links">
-            <NavLink to="/site-policy">Политика сайта</NavLink>
-            <NavLink to="/terms">Условия обслуживания</NavLink>
-            <NavLink to="/privacy">Конфиденциальность</NavLink>
-            <NavLink to="/cookies">Cookie</NavLink>
-          </div>
-        </div>
-      </footer>
+      {hideFooter ? null : <StorefrontFooter session={session} />}
+      <StorefrontScrollTopButton />
     </div>
   );
 }
 
 function DemoRequestForm({ initialPlan = "", initialBilling = "monthly", compact = false }) {
+  const { t } = useTranslation();
   const location = useLocation();
   const query = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const queryPlan = query.get("plan") || "";
@@ -3862,12 +7257,6 @@ function DemoRequestForm({ initialPlan = "", initialBilling = "monthly", compact
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submitSuccess, setSubmitSuccess] = useState(false);
-
-  const roleLabels = {
-    owner: "Владелец",
-    manager: "Менеджер",
-    admin: "Администратор"
-  };
 
   useEffect(() => {
     const nextPlan = initialPlan || queryPlan || "basic";
@@ -3923,7 +7312,7 @@ function DemoRequestForm({ initialPlan = "", initialBilling = "monthly", compact
         comment: ""
       });
     } catch (requestError) {
-      setSubmitError(requestError.message || "Не удалось отправить запрос на демо.");
+      setSubmitError(requestError.message || t("signup.submitError", "Не удалось отправить запрос на демо."));
     } finally {
       setSubmitting(false);
     }
@@ -3932,514 +7321,1120 @@ function DemoRequestForm({ initialPlan = "", initialBilling = "monthly", compact
   return (
     <section className="marketing-demo-form reveal-on-scroll" id="marketing-contact">
       <div className="marketing-demo-copy">
-        <span className="section-eyebrow">Для центра</span>
-        <h2>{compact ? "Подключение центра" : "Подключите центр и запустите каталог + CRM"}</h2>
-        <p>
-          Это форма для владельца или менеджера центра. Выберите пакет, оставьте контакты, а дальше мы свяжемся, разберём процесс и настроим CRM под ваш сервис.
-        </p>
+        <span className="section-eyebrow">{t("signup.eyebrow")}</span>
+        <h2>{compact ? t("signup.compactTitle") : t("signup.title")}</h2>
+        <p>{t("signup.subtitle")}</p>
+        <ul className="marketing-demo-checks">
+          <li>{t("signup.benefit1")}</li>
+          <li>{t("signup.benefit2")}</li>
+          <li>{t("signup.benefit3")}</li>
+        </ul>
       </div>
       <form className="marketing-demo-card" onSubmit={handleSubmit}>
         <label>
-          Название центра
+          {t("signup.centerName")}
           <input
             type="text"
-            placeholder="Например, Crystal Detail Garage"
+            placeholder={t("signup.centerNamePlaceholder")}
             value={form.company_name}
             onChange={(event) => setForm((current) => ({ ...current, company_name: event.target.value }))}
           />
         </label>
         <label>
-          Имя
+          {t("signup.yourName")}
           <input
             type="text"
-            placeholder="Ваше имя"
+            placeholder={t("signup.yourNamePlaceholder")}
             value={form.name}
             onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
           />
         </label>
         <label>
-          Телефон
+          {t("signup.phone")}
           <input
             type="text"
-            placeholder="069..."
+            placeholder={t("signup.phonePlaceholder")}
             value={form.phone}
             onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))}
           />
         </label>
         <label>
-          Ниша
+          {t("signup.centerType")}
           <select
             value={form.business}
             onChange={(event) => setForm((current) => ({ ...current, business: event.target.value }))}
           >
-            <option value="detailing">Детейлинг</option>
-            <option value="car_wash">Автомойка</option>
-            <option value="tire_service">Шиномонтаж</option>
-            <option value="auto_service">Автосервис</option>
+            <option value="detailing">{t("categories.detailing")}</option>
+            <option value="car_wash">{t("categories.carwash")}</option>
+            <option value="tire_service">{t("categories.tireFit")}</option>
+            <option value="detailing">{t("categories.cleaning")}</option>
+            <option value="tire_service">{t("categories.service")}</option>
           </select>
-        </label>
-        <label>
-          Кто вы в центре
-          <select
-            value={form.role}
-            onChange={(event) => setForm((current) => ({ ...current, role: event.target.value }))}
-          >
-            <option value="owner">Владелец</option>
-            <option value="manager">Менеджер</option>
-            <option value="admin">Администратор</option>
-          </select>
-        </label>
-        <label>
-          Пакет
-          <select
-            value={form.plan}
-            onChange={(event) => setForm((current) => ({ ...current, plan: event.target.value }))}
-          >
-            <option value="basic">Basic</option>
-            <option value="solo">Solo</option>
-            <option value="professional">Professional</option>
-          </select>
-        </label>
-        <label>
-          Оплата
-          <select
-            value={form.billing}
-            onChange={(event) => setForm((current) => ({ ...current, billing: event.target.value }))}
-          >
-            <option value="monthly">1 month</option>
-            <option value="yearly">1 year</option>
-          </select>
-        </label>
-        <label>
-          Сколько сотрудников
-          <input
-            type="number"
-            min="1"
-            placeholder="1"
-            value={form.team_size}
-            onChange={(event) => setForm((current) => ({ ...current, team_size: event.target.value }))}
-          />
-        </label>
-        <label>
-          Сколько локаций
-          <input
-            type="number"
-            min="1"
-            placeholder="1"
-            value={form.locations_count}
-            onChange={(event) => setForm((current) => ({ ...current, locations_count: event.target.value }))}
-          />
-        </label>
-        <label className="marketing-demo-card-full">
-          Комментарий
-          <textarea
-            placeholder="Например: нужен запуск каталога, роли для команды, касса и статус клиента."
-            value={form.comment}
-            onChange={(event) => setForm((current) => ({ ...current, comment: event.target.value }))}
-          />
         </label>
         <div className="marketing-demo-actions">
-          <a href="/request" className="btn-lg ghost">Посмотреть пример заказа</a>
           <button type="submit" className="btn-lg primary" disabled={submitting}>
-            {submitting ? "Отправляем..." : "Настроить CRM под мой сервис"}
+            {submitting ? t("signup.submitting") : t("signup.createBtn")}
           </button>
         </div>
         {submitSuccess ? (
           <>
-            <p className="marketing-demo-note success">Заявка отправлена. Следующий шаг: созвон, настройка CRM под ваш сервис и запуск первых рабочих заявок.</p>
+            <p className="marketing-demo-note success">{t("signup.success")}</p>
             <div className="marketing-contact-actions">
               <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer" className="btn-lg primary">
-                Перейти в Telegram
+                {t("signup.openTelegram")}
               </a>
-              <NavLink to="/catalog" className="btn-lg ghost">
-                Открыть каталог
+              <NavLink to={buildLocalizedPath("/catalog")} className="btn-lg ghost">
+                {t("signup.openCatalog")}
               </NavLink>
             </div>
           </>
         ) : null}
         {submitError ? <p className="marketing-demo-note error">{submitError}</p> : null}
         {!submitSuccess && !submitError ? (
-          <p className="marketing-demo-note">
-            Заявка приходит как запрос на подключение центра: ниша, тариф, период оплаты и размер команды уже видны сразу, чтобы запуск не начинался с пустого разговора.
-          </p>
+          <p className="marketing-demo-note">{t("signup.terms")}</p>
         ) : null}
       </form>
     </section>
   );
 }
 
-function MarketingContactStrip({ session }) {
+function MarketingContactStrip() {
+  return null;
+}
+
+const directorDashboardKpis = [
+  { id: "today", value: 8, label: "Заявок сегодня", accent: true },
+  { id: "progress", value: 3, label: "В работе" },
+  { id: "revenue", value: 1240, label: "Выручка, лей" },
+  { id: "done", value: 5, label: "Готово" }
+];
+
+const directorDashboardRows = [
+  { id: "mazda-cx5", car: "Mazda CX-5", service: "Керамика", master: "Андрей", status: "В работе", tone: "work" },
+  { id: "bmw-x3", car: "BMW X3", service: "Полировка", master: "Игорь", status: "Готово", tone: "done" },
+  { id: "audi-a6", car: "Audi A6", service: "Химчистка", master: "Марина", status: "Новая", tone: "new" },
+  { id: "toyota-rav4", car: "Toyota RAV4", service: "Мойка + воск", master: "Денис", status: "В работе", tone: "work" },
+  { id: "porsche-macan", car: "Porsche Macan", service: "Защита кузова", master: "Влад", status: "Новая", tone: "new" },
+  { id: "lexus-rx", car: "Lexus RX", service: "Детейлинг салона", master: "Сергей", status: "Готово", tone: "done" }
+];
+
+function DirectorDashboardMockup() {
+  const { t, i18n: i18nInstance } = useTranslation();
+  const dashboardKpis = useMemo(() => {
+    const items = t("stilioHome.directorMockup.kpis", { returnObjects: true });
+    return Array.isArray(items) ? items : directorDashboardKpis;
+  }, [i18nInstance.language, t]);
+  const dashboardRows = useMemo(() => {
+    const items = t("stilioHome.directorMockup.rows", { returnObjects: true });
+    return Array.isArray(items) ? items : directorDashboardRows;
+  }, [i18nInstance.language, t]);
+  const rootRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [kpiValues, setKpiValues] = useState(() => dashboardKpis.map(() => 0));
+  const [rowOffset, setRowOffset] = useState(0);
+  const [cycle, setCycle] = useState(0);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const updateMotion = () => setReducedMotion(Boolean(mediaQuery?.matches));
+    updateMotion();
+    mediaQuery?.addEventListener?.("change", updateMotion);
+    return () => mediaQuery?.removeEventListener?.("change", updateMotion);
+  }, []);
+
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node || reducedMotion) {
+      setIsVisible(true);
+      return undefined;
+    }
+
+    if (!("IntersectionObserver" in window)) {
+      setIsVisible(true);
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.38 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (!isVisible || reducedMotion) {
+      setKpiValues(dashboardKpis.map((item) => item.value));
+      return undefined;
+    }
+
+    const duration = 1000;
+    const start = performance.now();
+    let frameId = 0;
+
+    function tick(now) {
+      const progress = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setKpiValues(dashboardKpis.map((item) => Math.round(item.value * eased)));
+
+      if (progress < 1) {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
+    setKpiValues(dashboardKpis.map(() => 0));
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [dashboardKpis, isVisible, reducedMotion]);
+
+  useEffect(() => {
+    if (!isVisible || reducedMotion) return undefined;
+    const intervalId = window.setInterval(() => {
+      setRowOffset((current) => (current + 1) % dashboardRows.length);
+      setCycle((current) => current + 1);
+    }, 5600);
+    return () => window.clearInterval(intervalId);
+  }, [dashboardRows.length, isVisible, reducedMotion]);
+
+  const visibleRows = dashboardRows
+    .slice(rowOffset)
+    .concat(dashboardRows.slice(0, rowOffset))
+    .slice(0, 4);
+
   return (
-    <section className="marketing-contact-strip reveal-on-scroll" id="marketing-contacts">
-      <div className="marketing-contact-copy">
-        <div className="section-eyebrow">Подключение</div>
-        <h2>Получить демо и запуск с человеком</h2>
-        <div className="marketing-contact-links">
-          <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer">Telegram</a>
-          <a href="/login">Вход в CRM</a>
-          <a href="/request">Форма клиента</a>
-        </div>
+    <div ref={rootRef} className={`stilio-macbook-ui${isVisible ? " is-visible" : ""}${reducedMotion ? " reduced-motion" : ""}`}>
+      <div className="stilio-crm-mini-top">
+        <strong>{t("stilioHome.directorMockup.title")}</strong>
+        <span>{t("stilioHome.directorMockup.live")}</span>
       </div>
-      <div className="marketing-contact-actions">
-        <NavLink to={session ? "/app" : "/login"} className="btn-lg ghost">
-          {session ? "Открыть CRM" : "Войти в CRM"}
-        </NavLink>
-        <a href="#marketing-contact" className="btn-lg primary">Получить демо</a>
+      <div className="stilio-crm-mini-kpis">
+        {dashboardKpis.map((item, index) => (
+          <div key={item.id} className={`stilio-crm-mini-kpi${item.accent ? " is-accent" : ""}`}>
+            <strong>{kpiValues[index].toLocaleString(getCurrentLanguageCode(i18nInstance.language) === "ro" ? "ro-RO" : "ru-RU")}</strong>
+            <span>{item.label}</span>
+          </div>
+        ))}
       </div>
-    </section>
+      <div className="stilio-crm-mini-list" aria-label={t("stilioHome.directorMockup.listLabel")}>
+        {visibleRows.map((item, index) => (
+          <div
+            key={`${item.id}-${cycle}`}
+            className={`stilio-crm-mini-row${index === 0 ? " is-live" : ""}`}
+            style={{ "--row-delay": `${450 + index * 130}ms` }}
+          >
+            <div>
+              <span className="stilio-crm-mini-car">{item.car}</span>
+              <span className="stilio-crm-mini-service">{item.service}</span>
+            </div>
+            <span className="stilio-crm-mini-master">{item.master}</span>
+            <span className={`stilio-crm-mini-status ${item.tone}`}>{item.status}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
 function MarketingHomePage({ session }) {
+  const { t, i18n: i18nInstance } = useTranslation();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [activePartnerTab, setActivePartnerTab] = useState("booking");
+  const { items: liveCenters, loading: liveCentersLoading } = useStorefrontDirectory();
+  const allCenters = useMemo(() => mergeStorefrontCards(liveCenters, storefrontCenters), [liveCenters]);
+  const kishinevCenters = allCenters.filter((item) => normalizeStorefrontLookup(item.city).includes("кишин"));
+  const featuredCenters = (kishinevCenters.length ? kishinevCenters : allCenters).slice(0, 8);
+  const topCategories = t("stilioHome.hero.topCategories", { returnObjects: true });
+  const serviceCategories = t("stilioHome.serviceCategories.items", { returnObjects: true });
+  const articleCardsSource = t("blog.posts", { returnObjects: true });
+  const articleCards = Array.isArray(articleCardsSource) ? articleCardsSource.slice(0, 2) : marketingBlogPosts.slice(0, 2);
+  const partnerTabsSource = t("stilioHome.partner.tabs", { returnObjects: true });
+  const partnerTabs = Array.isArray(partnerTabsSource) ? partnerTabsSource : [];
+  const proofItemsSource = t("stilioHome.centers.proof", { returnObjects: true });
+  const proofItems = Array.isArray(proofItemsSource) ? proofItemsSource : [];
+  const phoneServicesSource = t("stilioHome.app.phoneServices", { returnObjects: true });
+  const phoneServices = Array.isArray(phoneServicesSource) ? phoneServicesSource : [];
+  const activePartnerTabContent = partnerTabs.find((tab) => tab.id === activePartnerTab) || partnerTabs[0];
+  const homeSchema = [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "DetailCRM",
+      url: SITE_URL,
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${SITE_URL}/catalog?query={search_term_string}`,
+        "query-input": "required name=search_term_string"
+      }
+    }
+  ];
+
+  function handleHeroSearch(event) {
+    event.preventDefault();
+    const nextQuery = query.trim();
+    navigate(nextQuery ? buildLocalizedPath(`/catalog?query=${encodeURIComponent(nextQuery)}`) : buildLocalizedPath("/catalog"));
+  }
+
   return (
-    <MarketingShell session={session}>
-      <main className="marketing-home">
-        <section className="catalog-hero-section">
-          <div className="container-marketing">
-            <div className="catalog-hero-grid reveal-on-scroll">
-              <div className="catalog-hero-copy">
-                <span className="section-eyebrow">CRM для автоуслуг в Молдове</span>
-                <h1>
-                  CRM для детейлинга,
-                  <br />
-                  автомоек и
-                  <br />
-                  автостудий
-                </h1>
-                <div className="catalog-hero-actions">
-                  <a href="#marketing-contact" className="btn-lg primary">Получить демо</a>
-                  <NavLink to="/pricing" className="btn-lg ghost">Посмотреть тарифы</NavLink>
+    <MarketingShell session={session} hideFooter>
+      <SEOHead
+        title={t("seo.homeTitle")}
+        description={t("seo.homeDescription")}
+        keywords="детейлинг Кишинёв, автомойка Молдова, автосервис запись онлайн, CRM детейлинг"
+        image="/og-home.jpg"
+        type="website"
+        canonicalPath="/"
+        schema={homeSchema}
+      />
+      <main className="stilio-home">
+        <section className="stilio-hero">
+          <div className="stilio-container stilio-hero-inner reveal-on-scroll">
+            <div className="stilio-hero-copy">
+              <h1>
+                {t("stilioHome.hero.titleLine1")}
+                <br />
+                {t("stilioHome.hero.titleLine2")} <span>{t("stilioHome.hero.titleAccent")}</span>
+              </h1>
+              <form className="stilio-search-card" onSubmit={handleHeroSearch}>
+                <div className="stilio-search-row">
+                  <label className="stilio-search-input">
+                    <span aria-hidden="true">⌕</span>
+                    <input
+                      type="text"
+                      placeholder={t("stilioHome.hero.searchPlaceholder")}
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                  </label>
+                  <button type="submit">{t("stilioHome.hero.searchButton")}</button>
                 </div>
-              </div>
-              <div className="catalog-hero-visual">
-                <img
-                  src="https://images.unsplash.com/photo-1541443131876-44b03de101c5?auto=format&fit=crop&w=1400&q=80"
-                  alt="Детейлинг автомобиля"
-                />
-              </div>
+                <div className="stilio-chip-grid">
+                  {Array.isArray(topCategories) ? topCategories.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => navigate(buildLocalizedPath(`/catalog?query=${encodeURIComponent(item)}`))}
+                    >
+                      {item}
+                    </button>
+                  )) : null}
+                  <button type="button" onClick={() => navigate(buildLocalizedPath("/catalog"))}>
+                    {t("stilioHome.hero.allServices")}
+                  </button>
+                </div>
+              </form>
             </div>
-
+            <div className="stilio-hero-photo" aria-label={t("stilioHome.hero.photoLabel")}>
+              <picture className="stilio-hero-photo-picture" aria-hidden="true">
+                <source srcSet="/marketing-hero-car.webp" type="image/webp" />
+                <img src="/marketing-hero-car.png" alt="" loading="eager" />
+              </picture>
+            </div>
           </div>
         </section>
 
-        <section className="catalog-stats-section">
-          <div className="container-marketing">
-            <div className="catalog-stats-grid reveal-on-scroll">
-              {marketingCatalogStats.map((item) => (
-                <article key={item.label} className="catalog-stat-card">
-                  <strong>{item.value}</strong>
-                  <span>{item.label}</span>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="catalog-section">
-          <div className="container-marketing">
-            <div className="catalog-section-head reveal-on-scroll">
-              <h2>Рекомендуемые партнёры</h2>
-            </div>
-            <div className="partner-card-grid">
-              {marketingPartnerCards.map((item, index) => (
+        <section className="stilio-section stilio-centers-section">
+          <div className="stilio-container">
+            <h2 className="stilio-title reveal-on-scroll">{t("stilioHome.centers.title")}</h2>
+            <div className="stilio-centers-grid">
+              {featuredCenters.map((item, index) => (
                 <NavLink
-                  key={item.name}
-                  to={`/s/${encodeURIComponent(item.slug)}`}
-                  className="partner-card reveal-on-scroll"
-                  style={{ transitionDelay: `${index * 0.06}s` }}
+                  key={item.id}
+                  to={buildLocalizedPath(item.link)}
+                  className="stilio-center-card reveal-on-scroll"
+                  style={{ transitionDelay: `${index * 0.04}s` }}
                 >
-                  <div className="partner-card-image-wrap">
-                    <span className="partner-badge">Партнёр</span>
-                    <img src={item.image} alt={item.name} className="partner-card-image" />
+                  <div className="stilio-center-cover" style={{ background: item.cover || "linear-gradient(135deg, #2563eb, #0f172a)" }}>
+                    <span className="stilio-partner-badge">{t("stilioHome.centers.partnerBadge")}</span>
+                    <strong>{t("stilioHome.centers.photoSoon")}</strong>
                   </div>
-                  <div className="partner-card-body">
+                  <div className="stilio-center-body">
                     <strong>{item.name}</strong>
-                    <span>{item.location}</span>
+                    <span>⌖ {translateCityName(item.city, i18nInstance.language)}{item.district ? ` · ${translateDistrictName(item.district, i18nInstance.language)}` : ""}</span>
                   </div>
                 </NavLink>
               ))}
             </div>
-          </div>
-        </section>
+            {liveCentersLoading ? <div className="sf-results-note">{t("catalog.loading")}</div> : null}
 
-        <section className="marketing-positioning-section">
-          <div className="container-marketing">
-            <div className="marketing-positioning-grid reveal-on-scroll">
-              {marketingFeatureCards.map((item) => (
-                <article key={item.title} className="marketing-positioning-card">
+            <div className="stilio-proof-strip reveal-on-scroll">
+              {proofItems.map((item, index) => (
+                <article key={item.title}>
+                  <span>{["⌂", "◎", "■"][index] || "•"}</span>
                   <strong>{item.title}</strong>
-                  <p>{item.text}</p>
+                  <small>{item.text}</small>
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="marketing-onboarding-section">
-          <div className="container-marketing">
-            <div className="marketing-onboarding-shell reveal-on-scroll">
-              <div className="marketing-onboarding-head">
-                <h2>Как зарегистрировать центр в Detail CRM</h2>
+        <section className="stilio-app-section">
+          <div className="stilio-container stilio-app-grid reveal-on-scroll">
+            <div className="stilio-phones" aria-hidden="true">
+              <div className="stilio-phone stilio-phone-left">
+                <div className="stilio-phone-screen">
+                  <div className="stilio-phone-top">9:41 <span>MD</span></div>
+                  <div className="stilio-phone-hero">Mazda X6<br /><small>{t("stilioHome.app.phoneWorkStatus")}</small></div>
+                  <div className="stilio-phone-services">
+                    {phoneServices.map((item) => <span key={item}>{item}</span>)}
+                  </div>
+                </div>
               </div>
-              <div className="marketing-onboarding-steps">
-                {marketingOnboardingSteps.map((item, index) => (
-                  <article key={item.title} className="marketing-onboarding-step">
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <strong>{item.title}</strong>
-                    <p>{item.text}</p>
-                  </article>
-                ))}
+              <div className="stilio-phone stilio-phone-right">
+                <div className="stilio-phone-screen">
+                  <div className="stilio-phone-top">Booking <span>4/4</span></div>
+                  <h4>{t("stilioHome.app.phoneChooseService")}</h4>
+                  <span>{t("stilioHome.app.phoneServiceCeramic")}</span>
+                  <span>{t("stilioHome.app.phoneServicePolish")}</span>
+                  <span>{t("stilioHome.app.phoneServiceWash")}</span>
+                  <button type="button">{t("stilioHome.app.phoneBook")}</button>
+                </div>
+              </div>
+            </div>
+            <div className="stilio-app-copy">
+              <h2><strong>{t("stilioHome.app.titleStrong")}</strong> {t("stilioHome.app.titleRest")}</h2>
+              <p>{t("stilioHome.app.text")}</p>
+              <strong>{t("stilioHome.app.availability")}</strong>
+              <NavLink to={buildLocalizedPath("/mobile")} className="stilio-outline-button">{t("stilioHome.app.cta")}</NavLink>
+            </div>
+          </div>
+        </section>
+
+        <section className="stilio-future-partners">
+          <div className="stilio-container">
+            <div className="stilio-future-box reveal-on-scroll">
+              <span>+</span><span>+</span><span>+</span><span>+</span><span>+</span>
+              <strong>{t("stilioHome.futurePartners.title")}</strong>
+            </div>
+            <p>{t("stilioHome.futurePartners.beforeMark")} <mark>{t("stilioHome.futurePartners.mark")}</mark> {t("stilioHome.futurePartners.afterMark")}</p>
+          </div>
+        </section>
+
+        <section className="stilio-review-section">
+          <div className="stilio-container">
+            <h2 className="stilio-title reveal-on-scroll">{t("stilioHome.review.title")}</h2>
+            <article className="stilio-review-card reveal-on-scroll">
+              <div className="stilio-review-head">
+                <span>{t("stilioHome.review.initials")}</span>
+                <div>
+                  <strong>{t("stilioHome.review.name")}</strong>
+                  <small>{t("stilioHome.review.role")}</small>
+                </div>
+              </div>
+              <p>После подключения Detail CRM менеджер перестал терять заявки, а клиенты начали реже переспрашивать, что с машиной.</p>
+              <div className="stilio-stars">★★★★★</div>
+            </article>
+          </div>
+        </section>
+
+        <section className="stilio-partner-section" id="owners">
+          <div className="stilio-container stilio-partner-grid reveal-on-scroll">
+            <div className="stilio-partner-copy">
+              <h2>{t("stilioHome.partner.title")} <strong>DetailCRM</strong></h2>
+              <div className="stilio-tabs" role="tablist" aria-label={t("stilioHome.partner.tabLabel")}>
+                {partnerTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activePartnerTab === tab.id}
+                    className={activePartnerTab === tab.id ? "active" : ""}
+                    onClick={() => setActivePartnerTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+              ))}
+              </div>
+              <p>{activePartnerTabContent?.text}</p>
+              <a href="/login?tab=register" className="stilio-add-business">{t("stilioHome.partner.addBusiness")}</a>
+            </div>
+            <div className="stilio-macbook-wrap" aria-label={t("stilioHome.partner.macbookLabel")}>
+              <div className="stilio-macbook">
+                <div className="stilio-macbook-screen">
+                  <span className="stilio-macbook-camera" aria-hidden="true" />
+                  <DirectorDashboardMockup />
+                </div>
+                <div className="stilio-macbook-base" aria-hidden="true" />
               </div>
             </div>
           </div>
         </section>
 
-        <section className="marketing-roles-section">
-          <div className="container-marketing">
-            <div className="pricing-benefits-grid reveal-on-scroll">
-              {marketingRoleCards.map((item) => (
-                <article key={item.title} className="pricing-benefit-card">
+        <section className="stilio-articles-section">
+          <div className="stilio-container">
+            <h2 className="stilio-title reveal-on-scroll">{t("stilioHome.articles.title")}</h2>
+            <div className="stilio-articles-grid">
+              {articleCards.map((item, index) => (
+                <NavLink
+                  key={item.title}
+                  to={buildLocalizedPath("/blog")}
+                  className="stilio-article-card reveal-on-scroll"
+                  style={{ transitionDelay: `${index * 0.05}s` }}
+                >
+                  <span>{item.publishedAt ? formatLocalizedDate(item.publishedAt, i18nInstance.language) : item.date}</span>
                   <strong>{item.title}</strong>
-                  <p>{item.text}</p>
-                </article>
+                  <p>{item.excerpt}</p>
+                  <small>{t("stilioHome.articles.readArticle")}</small>
+                </NavLink>
               ))}
             </div>
+            <NavLink to={buildLocalizedPath("/blog")} className="stilio-all-articles">{t("stilioHome.articles.viewAll")}</NavLink>
           </div>
         </section>
 
-        <section className="catalog-app-section">
-          <div className="container-marketing">
-            <div className="catalog-app-card reveal-on-scroll">
-              <div className="catalog-app-copy">
-                <span className="catalog-app-eyebrow">Установить как приложение</span>
-                <h2>Сохраните каталог на телефон</h2>
-                <div className="catalog-app-steps">
-                  <article className="catalog-app-step">
-                    <strong>1</strong>
-                    <div>
-                      <h3>Откройте сайт</h3>
-                    </div>
-                  </article>
-                  <article className="catalog-app-step">
-                    <strong>2</strong>
-                    <div>
-                      <h3>Добавьте на экран</h3>
-                    </div>
-                  </article>
-                  <article className="catalog-app-step">
-                    <strong>3</strong>
-                    <div>
-                      <h3>Открывайте как приложение</h3>
-                    </div>
-                  </article>
-                </div>
-                <div className="catalog-app-actions">
-                  <NavLink to="/request" className="btn-lg primary">Открыть клиентскую запись</NavLink>
-                  <a href="#marketing-contact" className="btn-lg ghost">Подключить свой центр</a>
-                </div>
-              </div>
-              <div className="catalog-app-visual" aria-hidden="true">
-                <div className="catalog-app-phone phone-back">
-                  <div className="catalog-app-phone-header">
-                    <img src={detailLogo} alt="" />
-                    <span>Detail CRM</span>
-                  </div>
-                  <div className="catalog-app-phone-search">Автомойка, детейлинг, сервис</div>
-                  <div className="catalog-app-phone-grid">
-                    <span>Детейлинг</span>
-                    <span>Автомойка</span>
-                    <span>Шиномонтаж</span>
-                    <span>Автосервис</span>
-                  </div>
-                </div>
-                <div className="catalog-app-phone phone-front">
-                  <div className="catalog-app-phone-notch" />
-                  <div className="catalog-app-install-badge">Добавить на экран</div>
-                  <div className="catalog-app-phone-card">
-                    <img src={detailLogo} alt="" />
-                    <div>
-                      <strong>Detail CRM</strong>
-                      <span>Каталог автоуслуг</span>
-                    </div>
-                  </div>
-                  <div className="catalog-app-phone-list">
-                    <div>Партнёры рядом</div>
-                    <div>Быстрая запись</div>
-                    <div>Статус машины</div>
-                  </div>
-                </div>
-              </div>
+        <section className="stilio-categories-section">
+          <div className="stilio-container">
+            <h3>{t("stilioHome.serviceCategories.title")}</h3>
+            <div className="stilio-categories-grid">
+              {Array.isArray(serviceCategories) ? serviceCategories.map((item) => (
+                <NavLink key={item} to={buildLocalizedPath(`/catalog?query=${encodeURIComponent(item)}`)}>{item}</NavLink>
+              )) : null}
             </div>
           </div>
         </section>
 
-        <DemoRequestForm />
-        <MarketingContactStrip session={session} />
+        <footer className="stilio-footer">
+          <div className="stilio-container stilio-footer-grid">
+            <div>
+              <StorefrontLogo />
+              <p>{t("stilioHome.footer.description")}</p>
+              <NavLink to={buildLocalizedPath("/mobile")} className="stilio-footer-button">{t("stilioHome.app.cta")}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.platform")}</strong>
+              <NavLink to={buildLocalizedPath("/")}>{t("stilioHome.footer.about")}</NavLink>
+              <NavLink to={buildLocalizedPath("/pricing")}>{t("stilioHome.footer.pricing")}</NavLink>
+              <a href="#owners">{t("stilioHome.footer.business")}</a>
+              <NavLink to={buildLocalizedPath("/blog")}>{t("stilioHome.footer.blog")}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.cities")}</strong>
+              <NavLink to={buildLocalizedPath("/catalog/kishinev")}>{translateCityName("Кишинёв", i18nInstance.language)}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog/balti")}>{translateCityName("Бельцы", i18nInstance.language)}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog/cahul")}>{translateCityName("Кагул", i18nInstance.language)}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.contact")}</strong>
+              <a href="mailto:hello@detailcrm.app">hello@detailcrm.app</a>
+              <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer">{t("stilioHome.footer.telegram")}</a>
+            </div>
+          </div>
+          <div className="stilio-container stilio-footer-bottom">{t("stilioHome.footer.bottom")}</div>
+        </footer>
       </main>
     </MarketingShell>
   );
 }
 
-function MarketingFeaturesPage({ session }) {
-  const [search, setSearch] = useState("");
-  const [payment, setPayment] = useState("Любой");
-  const [city, setCity] = useState("Все города");
-  const [selectedCategories, setSelectedCategories] = useState([]);
-  const [selectedDistricts, setSelectedDistricts] = useState([]);
-  const [sortBy, setSortBy] = useState("partner");
+function MarketingFeaturesPage({ session, cityPage = null }) {
+  const { t, i18n: i18nInstance } = useTranslation();
+  const location = useLocation();
+  const query = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const [search, setSearch] = useState(query.get("query") || "");
+  const [city, setCity] = useState(cityPage?.city || "Кишинёв");
+  const [selectedCategory, setSelectedCategory] = useState(t("categories.all"));
+  const [catalogViewMode, setCatalogViewMode] = useState("grid");
+  const [isCatalogFilterOpen, setIsCatalogFilterOpen] = useState(false);
+  const { items: liveCenters, loading: liveCentersLoading } = useStorefrontDirectory();
+  const catalogItems = useMemo(() => mergeStorefrontCards(liveCenters, storefrontCenters), [liveCenters]);
+  const catalogCities = useMemo(() => [t("catalog.allCities"), ...Array.from(new Set(catalogItems.map((item) => item.city).filter(Boolean)))], [catalogItems, t]);
+  const catalogCategories = useMemo(
+    () => [t("categories.all"), ...Array.from(new Set(catalogItems.map((item) => translateBusinessTypeLabel(item.type, t)).filter(Boolean)))],
+    [catalogItems, t]
+  );
+
+  useEffect(() => {
+    setCity(cityPage?.city || "Кишинёв");
+    setSelectedCategory(t("categories.all"));
+  }, [cityPage, t]);
+
+  useEffect(() => {
+    if (!isCatalogFilterOpen) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setIsCatalogFilterOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isCatalogFilterOpen]);
 
   const filteredListings = useMemo(() => {
-    let items = marketingCatalogListings.filter((item) => {
+    return catalogItems.filter((item) => {
       const matchesSearch =
         !search.trim() ||
-        `${item.name} ${item.category} ${item.city} ${item.district}`.toLowerCase().includes(search.trim().toLowerCase());
-      const matchesPayment = payment === "Любой" || item.payment === payment;
-      const matchesCity = city === "Все города" || item.city === city;
-      const matchesCategory = !selectedCategories.length || selectedCategories.includes(item.category);
-      const matchesDistrict = !selectedDistricts.length || selectedDistricts.includes(item.district);
-      return matchesSearch && matchesPayment && matchesCity && matchesCategory && matchesDistrict;
+        `${item.name} ${item.type} ${item.city} ${item.district} ${item.tags.join(" ")}`.toLowerCase().includes(search.trim().toLowerCase());
+      const matchesCity = (cityPage?.city || city) === t("catalog.allCities") || item.city === (cityPage?.city || city);
+      const matchesCategory = selectedCategory === t("categories.all") || translateBusinessTypeLabel(item.type, t) === selectedCategory;
+      return matchesSearch && matchesCity && matchesCategory;
     });
+  }, [catalogItems, city, cityPage, search, selectedCategory, t]);
 
-    if (sortBy === "rating") {
-      items = [...items].sort((a, b) => b.reviews - a.reviews);
-    } else if (sortBy === "name") {
-      items = [...items].sort((a, b) => a.name.localeCompare(b.name, "ru"));
-    } else {
-      items = [...items].sort((a, b) => {
-        const aScore = a.badge === "Партнёр" ? 1 : 0;
-        const bScore = b.badge === "Партнёр" ? 1 : 0;
-        return bScore - aScore;
-      });
-    }
-
-    return items;
-  }, [city, payment, search, selectedCategories, selectedDistricts, sortBy]);
-
-  function toggleFilterValue(currentValues, setter, value) {
-    setter(
-      currentValues.includes(value)
-        ? currentValues.filter((item) => item !== value)
-        : currentValues.concat(value)
-    );
-  }
-
+  const pageTitle = cityPage
+    ? cityPage.title
+    : t("seo.catalogTitle");
+  const pageDescription = cityPage
+    ? cityPage.description
+    : t("seo.catalogDescription");
+  const pageHeading = cityPage
+    ? cityPage.heading
+    : t("catalog.title");
+  const catalogCanonicalPath = cityPage ? `/catalog/${cityPage.slug}` : "/catalog";
+  const activeCatalogFilterCount = [
+    search.trim(),
+    selectedCategory !== t("categories.all"),
+    cityPage ? cityPage.city : city !== t("catalog.allCities")
+  ].filter(Boolean).length;
+  const itemListSchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: cityPage ? cityPage.heading : t("catalog.title"),
+    itemListElement: filteredListings.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      url: buildAbsoluteMarketingUrl(item.link),
+      name: item.name
+    }))
+  };
   return (
-    <MarketingShell session={session}>
-      <main className="marketing-inner-page marketing-catalog-page">
-        <section className="catalog-page-hero">
-          <div className="container-marketing">
-            <div className="catalog-page-head reveal-on-scroll">
-              <h1>Каталог детейлинг-центров, автомоек и автосервисов</h1>
-              <p>Найдите партнёра по городу, формату оплаты и нужной услуге.</p>
-            </div>
+    <MarketingShell session={session} hideFooter>
+      <SEOHead
+        title={pageTitle}
+        description={pageDescription}
+        keywords="catalog detailing auto moldova"
+        image="/og-home.jpg"
+        type="website"
+        canonicalPath={catalogCanonicalPath}
+        schema={itemListSchema}
+      />
+      <main className="stilio-catalog-page">
+        <section className="stilio-catalog-hero">
+          <div className="stilio-container">
+            <h1>{cityPage ? pageHeading : t("stilioCatalog.heroTitle")}</h1>
           </div>
         </section>
 
-        <section className="catalog-directory-section">
-          <div className="container-marketing catalog-directory-layout">
-            <aside className="catalog-filters-panel reveal-on-scroll">
-              <div className="catalog-filters-head">
-                <strong>Фильтры</strong>
+        <section className="stilio-catalog-content">
+          <div className="stilio-container stilio-mobile-filter-shell">
+            <div className="stilio-mobile-filter-card">
+              <label>
+                <span>{t("stilioCatalog.searchLabel")}</span>
+                <input
+                  type="text"
+                  placeholder={t("stilioCatalog.searchPlaceholder")}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="stilio-mobile-filter-button"
+                onClick={() => setIsCatalogFilterOpen(true)}
+                aria-label={t("stilioCatalog.openFilters")}
+              >
+                <span aria-hidden="true">☷</span>
+                {activeCatalogFilterCount ? <b>{activeCatalogFilterCount}</b> : null}
+              </button>
+            </div>
+          </div>
+          <div className="stilio-container stilio-catalog-layout">
+            <button
+              type="button"
+              className={`stilio-filter-scrim ${isCatalogFilterOpen ? "is-open" : ""}`}
+              onClick={() => setIsCatalogFilterOpen(false)}
+              aria-label={t("stilioCatalog.closeFilters")}
+            />
+            <aside className={`stilio-filter-panel ${isCatalogFilterOpen ? "is-open" : ""}`}>
+              <div className="stilio-filter-mobile-head">
+                <StorefrontLogo />
+                <button type="button" onClick={() => setIsCatalogFilterOpen(false)} aria-label={t("stilioCatalog.closeFilters")}>×</button>
               </div>
-
-              <div className="catalog-filter-group">
-                <strong>Категория</strong>
-                <div className="catalog-filter-list">
-                  {marketingCatalogFilters.categories.map((category) => (
-                    <label key={category} className="catalog-check">
-                      <input
-                        type="checkbox"
-                        checked={selectedCategories.includes(category)}
-                        onChange={() => toggleFilterValue(selectedCategories, setSelectedCategories, category)}
-                      />
-                      <span>{category}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="catalog-filter-group">
-                <strong>Район</strong>
-                <div className="catalog-filter-list">
-                  {marketingCatalogFilters.districts.map((district) => (
-                    <label key={district} className="catalog-check">
-                      <input
-                        type="checkbox"
-                        checked={selectedDistricts.includes(district)}
-                        onChange={() => toggleFilterValue(selectedDistricts, setSelectedDistricts, district)}
-                      />
-                      <span>{district}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </aside>
-
-            <div className="catalog-results-block">
-              <div className="catalog-top-filters reveal-on-scroll">
+              <h2>{t("stilioCatalog.filtersTitle")}</h2>
+              <div className="stilio-filter-search">
                 <label>
-                  <span>Название центра</span>
+                  <span>{t("stilioCatalog.searchLabel")}</span>
                   <input
                     type="text"
-                    placeholder="Поиск центра, мойки или сервиса"
+                    placeholder={t("stilioCatalog.searchPlaceholder")}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </label>
                 <label>
-                  <span>Метод оплаты</span>
-                  <select value={payment} onChange={(event) => setPayment(event.target.value)}>
-                    {marketingCatalogFilters.paymentMethods.map((item) => (
+                  <span>{t("stilioCatalog.serviceType")}</span>
+                  <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)}>
+                    {catalogCategories.map((item) => (
                       <option key={item} value={item}>{item}</option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span>Город</span>
-                  <select value={city} onChange={(event) => setCity(event.target.value)}>
-                    {marketingCatalogFilters.cities.map((item) => (
-                      <option key={item} value={item}>{item}</option>
-                    ))}
-                  </select>
+                  <span>{t("stilioCatalog.city")}</span>
+                  {!cityPage ? (
+                    <select value={city} onChange={(event) => setCity(event.target.value)}>
+                      {catalogCities.map((item) => (
+                        <option key={item} value={item}>{item === t("catalog.allCities") ? item : translateCityName(item, i18nInstance.language)}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input value={translateCityName(cityPage.city, i18nInstance.language)} readOnly />
+                  )}
                 </label>
-                <button type="button" className="button button-primary catalog-search-submit">
-                  Поиск
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch((current) => current.trim());
+                    setIsCatalogFilterOpen(false);
+                  }}
+                >
+                  {t("stilioCatalog.searchButton")}
                 </button>
               </div>
+              <div className="stilio-filter-group">
+                <strong>{t("catalog.category")}</strong>
+                {catalogCategories.filter((item) => item !== t("categories.all")).slice(0, 5).map((item) => (
+                  <label key={item} className="stilio-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={selectedCategory === item}
+                      onChange={() => setSelectedCategory(selectedCategory === item ? t("categories.all") : item)}
+                    />
+                    <span>{item}</span>
+                  </label>
+                ))}
+                <button type="button" className="stilio-show-more">{t("stilioCatalog.showMore")}</button>
+              </div>
+              <div className="stilio-filter-group">
+                <strong>{t("stilioCatalog.sector")}</strong>
+                {["Центр", "Ботаника", "Буюканы", "Рышкановка", "Чеканы"].map((item) => (
+                  <label key={item} className="stilio-checkbox-row">
+                    <input type="checkbox" readOnly />
+                    <span>{translateDistrictName(item, i18nInstance.language)}</span>
+                  </label>
+                ))}
+                <button type="button" className="stilio-show-more">{t("stilioCatalog.showMore")}</button>
+              </div>
+              <button type="button" className="stilio-filter-apply" onClick={() => setIsCatalogFilterOpen(false)}>
+                {t("stilioCatalog.showResults", { count: filteredListings.length })}
+              </button>
+            </aside>
 
-              <div className="catalog-results-toolbar reveal-on-scroll">
-                <strong>{filteredListings.length} найденных центров</strong>
-                <div className="catalog-results-actions">
-                  <span>Сортировать</span>
-                  <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
-                    <option value="partner">Партнёр</option>
-                    <option value="rating">По отзывам</option>
-                    <option value="name">По названию</option>
+            <div className="stilio-catalog-main">
+              <div className="stilio-result-toolbar">
+                <strong>{t("stilioCatalog.resultsCount", { count: filteredListings.length })}</strong>
+                <div className="stilio-sort-controls">
+                  <span>{t("stilioCatalog.sortBy")}</span>
+                  <select defaultValue="partner">
+                    <option value="partner">{t("stilioCatalog.sortPartner")}</option>
+                    <option value="rating">{t("stilioCatalog.sortRating")}</option>
+                    <option value="price">{t("stilioCatalog.sortPrice")}</option>
                   </select>
+                  <button
+                    type="button"
+                    className={`stilio-view-toggle ${catalogViewMode === "grid" ? "is-active" : ""}`}
+                    aria-label={t("stilioCatalog.gridView")}
+                    aria-pressed={catalogViewMode === "grid"}
+                    onClick={() => setCatalogViewMode("grid")}
+                  >
+                    ▦
+                  </button>
+                  <button
+                    type="button"
+                    className={`stilio-view-toggle ${catalogViewMode === "list" ? "is-active" : ""}`}
+                    aria-label={t("stilioCatalog.listView")}
+                    aria-pressed={catalogViewMode === "list"}
+                    onClick={() => setCatalogViewMode("list")}
+                  >
+                    ☷
+                  </button>
                 </div>
               </div>
 
-              <div className="catalog-results-grid">
-                {filteredListings.map((item) => (
-                  <article key={item.name} className="catalog-result-card">
-                    <div className="catalog-result-media">
-                      <span className={`catalog-result-badge ${item.badge === "Featured" ? "featured" : ""}`}>
-                        {item.badge}
-                      </span>
-                      <img src={item.image} alt={item.name} />
+              <div className={`stilio-catalog-grid stilio-catalog-grid--${catalogViewMode}`}>
+                {filteredListings.map((item, index) => (
+                  <NavLink
+                    key={item.id}
+                    to={buildLocalizedPath(item.link)}
+                    className="stilio-catalog-card"
+                    style={{ transitionDelay: `${index * 0.025}s` }}
+                  >
+                    <div className="stilio-catalog-cover" style={{ background: item.cover || "linear-gradient(135deg, #2563eb, #0f172a)" }}>
+                      <span className="stilio-partner-badge">{t("stilioCatalog.partnerBadge")}</span>
+                      <span className="stilio-featured-badge">{t("stilioCatalog.featuredBadge")}</span>
+                      <strong>{t("stilioCatalog.photoSoon")}</strong>
+                      <b>★ {item.rating || "5"} | ({item.reviews || 0} {t("common.reviews")})</b>
                     </div>
-                    <div className="catalog-result-body">
-                      <div className="catalog-result-rating">
-                        <span>★ {item.rating}</span>
-                        <span>({item.reviews} отзывов)</span>
-                      </div>
+                    <div className="stilio-catalog-card-body">
                       <strong>{item.name}</strong>
-                      <span>{item.city} · {item.district}</span>
-                      <p>{item.category} · {item.payment}</p>
-                      <div className="catalog-result-actions">
-                        <NavLink to="/request" className="button button-primary">Записаться</NavLink>
-                        <a href="#marketing-contact" className="button button-outline">Подключить</a>
+                      <span>⌖ {translateCityName(item.city, i18nInstance.language)}{item.district ? ` · ${translateDistrictName(item.district, i18nInstance.language)}` : ""}</span>
+                    </div>
+                  </NavLink>
+                ))}
+              </div>
+
+              {liveCentersLoading ? <div className="sf-results-note">{t("catalog.loading")}</div> : null}
+              {!filteredListings.length ? (
+                <div className="sf-empty-state">
+                  <strong>{t("catalog.emptyTitle")}</strong>
+                  <p>{t("catalog.emptyText")}</p>
+                </div>
+              ) : null}
+
+              {filteredListings.length > 9 ? (
+                <div className="stilio-pagination">
+                  <span className="active">1</span>
+                  <span>2</span>
+                  <span>3</span>
+                  <span>...</span>
+                  <span>›</span>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        <section className="stilio-catalog-seo">
+          <div className="stilio-container">
+            <p>{t("stilioCatalog.seoText")}</p>
+          </div>
+        </section>
+
+        <footer className="stilio-footer">
+          <div className="stilio-container stilio-footer-grid">
+            <div>
+              <StorefrontLogo />
+              <p>{t("stilioHome.footer.description")}</p>
+              <NavLink to={buildLocalizedPath("/mobile")} className="stilio-footer-button">{t("stilioHome.app.cta")}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.platform")}</strong>
+              <NavLink to={buildLocalizedPath("/")}>{t("stilioHome.footer.about")}</NavLink>
+              <NavLink to={buildLocalizedPath("/pricing")}>{t("stilioHome.footer.pricing")}</NavLink>
+              <a href="/#owners">{t("stilioHome.footer.business")}</a>
+              <NavLink to={buildLocalizedPath("/blog")}>{t("stilioHome.footer.blog")}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.cities")}</strong>
+              <NavLink to={buildLocalizedPath("/catalog/kishinev")}>{translateCityName("Кишинёв", i18nInstance.language)}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog/balti")}>{translateCityName("Бельцы", i18nInstance.language)}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog/cahul")}>{translateCityName("Кагул", i18nInstance.language)}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.contact")}</strong>
+              <a href="mailto:hello@detailcrm.app">hello@detailcrm.app</a>
+              <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer">{t("stilioHome.footer.telegram")}</a>
+            </div>
+          </div>
+          <div className="stilio-container stilio-footer-bottom">{t("stilioHome.footer.bottom")}</div>
+        </footer>
+      </main>
+    </MarketingShell>
+  );
+}
+
+const marketingJobVacancies = [
+  {
+    id: "detail-master-north-bay",
+    center: "North Bay Detailing Live",
+    logo: "NB",
+    title: "Мастер детейлинга",
+    category: "Детейлинг",
+    city: "Кишинёв",
+    district: "Центр",
+    schedule: "Полный день",
+    salary: "от 12 000 лей",
+    bullets: [
+      "Полировка и подготовка кузова к защитным покрытиям",
+      "Аккуратная работа с фото до/после для клиента",
+      "Опыт в детейлинге будет преимуществом"
+    ]
+  },
+  {
+    id: "carwash-master-royal-rinse",
+    center: "Royal Rinse",
+    logo: "RR",
+    title: "Мастер автомойки",
+    category: "Автомойка",
+    city: "Кишинёв",
+    district: "Чеканы",
+    schedule: "Сменный график",
+    salary: "от 9 000 лей",
+    bullets: [
+      "Комплексная мойка кузова и салона",
+      "Поддержание чистоты рабочей зоны",
+      "Можно без большого опыта, обучаем на месте"
+    ]
+  },
+  {
+    id: "tire-specialist-garage-24",
+    center: "Garage 24",
+    logo: "G24",
+    title: "Мастер шиномонтажа",
+    category: "Шиномонтаж",
+    city: "Кишинёв",
+    district: "Рышкановка",
+    schedule: "Полный день",
+    salary: "от 11 000 лей",
+    bullets: [
+      "Балансировка, сезонная замена и ремонт шин",
+      "Бережная работа с дисками клиента",
+      "Опыт работы на шиномонтаже обязателен"
+    ]
+  },
+  {
+    id: "cleaning-specialist-soap-district",
+    center: "Soap District",
+    logo: "SD",
+    title: "Специалист по химчистке салона",
+    category: "Химчистка",
+    city: "Кишинёв",
+    district: "Рышкановка",
+    schedule: "Гибкий график",
+    salary: "от 10 000 лей",
+    bullets: [
+      "Химчистка сидений, потолка, ковров и пластика",
+      "Работа с профессиональной химией и оборудованием",
+      "Внимательность к деталям и аккуратность"
+    ]
+  },
+  {
+    id: "polishing-master-ceramic-point",
+    center: "Ceramic Point",
+    logo: "CP",
+    title: "Мастер полировки",
+    category: "Полировка",
+    city: "Кишинёв",
+    district: "Телецентр",
+    schedule: "Полный день",
+    salary: "от 13 000 лей",
+    bullets: [
+      "Одно- и многоэтапная полировка кузова",
+      "Подготовка авто к керамическому покрытию",
+      "Понимание материалов и паст приветствуется"
+    ]
+  },
+  {
+    id: "service-admin-urban-detail",
+    center: "Urban Detail",
+    logo: "UD",
+    title: "Администратор сервиса",
+    category: "Администрация",
+    city: "Кишинёв",
+    district: "Центр",
+    schedule: "Полный день",
+    salary: "от 10 500 лей",
+    bullets: [
+      "Приём клиентов и запись на услуги",
+      "Контроль статусов заявок в DetailCRM",
+      "Грамотная коммуникация на русском/румынском"
+    ]
+  }
+];
+
+function MarketingJobsPage({ session }) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [city, setCity] = useState("kishinev");
+  const [isJobsFilterOpen, setIsJobsFilterOpen] = useState(false);
+  const jobCategories = t("stilioJobs.categories", { returnObjects: true });
+  const jobSchedules = t("stilioJobs.schedules", { returnObjects: true });
+  const jobCities = t("stilioJobs.cities", { returnObjects: true });
+  const sectors = t("stilioJobs.sectors", { returnObjects: true });
+  const vacancies = t("stilioJobs.vacancies", { returnObjects: true });
+
+  useEffect(() => {
+    if (!isJobsFilterOpen) return undefined;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setIsJobsFilterOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isJobsFilterOpen]);
+
+  const filteredJobs = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const sourceVacancies = Array.isArray(vacancies) ? vacancies : marketingJobVacancies;
+    return sourceVacancies.filter((item) => {
+      const matchesSearch =
+        !query ||
+        `${item.title} ${item.center} ${item.category} ${item.city} ${item.district}`.toLowerCase().includes(query);
+      const matchesCategory = category === "all" || item.categoryId === category || item.category === category;
+      const matchesCity = city === "all" || item.cityId === city || item.city === city;
+      return matchesSearch && matchesCategory && matchesCity;
+    });
+  }, [category, city, search, vacancies]);
+  const activeJobsFilterCount = [
+    search.trim(),
+    category !== "all",
+    city !== "all"
+  ].filter(Boolean).length;
+
+  return (
+    <MarketingShell session={session} hideFooter>
+      <SEOHead
+        title={t("stilioJobs.seoTitle")}
+        description={t("stilioJobs.seoDescription")}
+        keywords={t("stilioJobs.seoKeywords")}
+        image="/og-home.jpg"
+        type="website"
+        canonicalPath="/jobs"
+      />
+      <main className="stilio-jobs-page">
+        <section className="stilio-jobs-hero">
+          <div className="stilio-container">
+            <h1>{t("stilioJobs.heroTitle")}</h1>
+            <p>{t("stilioJobs.heroText")}</p>
+          </div>
+        </section>
+
+        <section className="stilio-jobs-content">
+          <div className="stilio-container stilio-mobile-filter-shell">
+            <div className="stilio-mobile-filter-card">
+              <label>
+                <span>{t("stilioJobs.searchLabel")}</span>
+                <input
+                  type="text"
+                  placeholder={t("stilioJobs.searchPlaceholder")}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="stilio-mobile-filter-button"
+                onClick={() => setIsJobsFilterOpen(true)}
+                aria-label={t("stilioJobs.openFilters")}
+              >
+                <span aria-hidden="true">☷</span>
+                {activeJobsFilterCount ? <b>{activeJobsFilterCount}</b> : null}
+              </button>
+            </div>
+          </div>
+          <div className="stilio-container stilio-jobs-layout">
+            <button
+              type="button"
+              className={`stilio-filter-scrim ${isJobsFilterOpen ? "is-open" : ""}`}
+              onClick={() => setIsJobsFilterOpen(false)}
+              aria-label={t("stilioJobs.closeFilters")}
+            />
+            <aside className={`stilio-filter-panel ${isJobsFilterOpen ? "is-open" : ""}`}>
+              <div className="stilio-filter-mobile-head">
+                <StorefrontLogo />
+                <button type="button" onClick={() => setIsJobsFilterOpen(false)} aria-label={t("stilioJobs.closeFilters")}>×</button>
+              </div>
+              <h2>{t("stilioJobs.filtersTitle")}</h2>
+              <div className="stilio-filter-search">
+                <label>
+                  <span>{t("stilioJobs.searchLabel")}</span>
+                  <input
+                    type="text"
+                    placeholder={t("stilioJobs.searchPlaceholder")}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>{t("stilioJobs.scheduleLabel")}</span>
+                  <select defaultValue="all">
+                    {(Array.isArray(jobSchedules) ? jobSchedules : []).map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>{t("stilioJobs.cityLabel")}</span>
+                  <select value={city} onChange={(event) => setCity(event.target.value)}>
+                    {(Array.isArray(jobCities) ? jobCities : []).map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch((current) => current.trim());
+                    setIsJobsFilterOpen(false);
+                  }}
+                >
+                  {t("stilioJobs.searchButton")}
+                </button>
+              </div>
+              <div className="stilio-filter-group">
+                <strong>{t("stilioJobs.categoryTitle")}</strong>
+                {(Array.isArray(jobCategories) ? jobCategories : []).filter((item) => item.id !== "all").slice(0, 5).map((item) => (
+                  <label key={item.id} className="stilio-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={category === item.id}
+                      onChange={() => setCategory(category === item.id ? "all" : item.id)}
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+                <button type="button" className="stilio-show-more">{t("stilioJobs.showMore")}</button>
+              </div>
+              <div className="stilio-filter-group">
+                <strong>{t("stilioJobs.sectorTitle")}</strong>
+                {(Array.isArray(sectors) ? sectors : []).map((item) => (
+                  <label key={item} className="stilio-checkbox-row">
+                    <input type="checkbox" readOnly />
+                    <span>{item}</span>
+                  </label>
+                ))}
+                <button type="button" className="stilio-show-more">{t("stilioJobs.showMore")}</button>
+              </div>
+              <button type="button" className="stilio-filter-apply" onClick={() => setIsJobsFilterOpen(false)}>
+                {t("stilioJobs.showResults", { count: filteredJobs.length })}
+              </button>
+            </aside>
+
+            <div className="stilio-jobs-main">
+              <div className="stilio-result-toolbar">
+                <strong>{t("stilioJobs.resultsCount", { count: filteredJobs.length })}</strong>
+                <div className="stilio-sort-controls">
+                  <span>{t("stilioJobs.sortBy")}</span>
+                  <select defaultValue="new">
+                    <option value="new">{t("stilioJobs.sortNewest")}</option>
+                    <option value="salary">{t("stilioJobs.sortSalary")}</option>
+                    <option value="city">{t("stilioJobs.sortCity")}</option>
+                  </select>
+                  <button type="button" className="active" aria-label={t("stilioJobs.cardsView")}>▦</button>
+                  <button type="button" aria-label={t("stilioJobs.listView")}>☷</button>
+                </div>
+              </div>
+
+              <div className="stilio-jobs-list">
+                {filteredJobs.map((item) => (
+                  <article key={item.id} className="stilio-job-card">
+                    <div className="stilio-job-head">
+                      <span className="stilio-job-logo">{item.logo}</span>
+                      <div>
+                        <strong>{item.center}</strong>
+                        <small>{item.district}</small>
                       </div>
+                      <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer">{t("stilioJobs.details")}</a>
+                    </div>
+                    <h2>{item.title}</h2>
+                    <ul>
+                      {item.bullets.map((bullet) => (
+                        <li key={bullet}>{bullet}</li>
+                      ))}
+                    </ul>
+                    <div className="stilio-job-meta">
+                      <span>⌖ {item.city} · {item.district}</span>
+                      <span>{item.category}</span>
+                      <span>{item.schedule}</span>
+                      <strong>{item.salary}</strong>
                     </div>
                   </article>
                 ))}
@@ -4448,211 +8443,485 @@ function MarketingFeaturesPage({ session }) {
           </div>
         </section>
 
-        <MarketingContactStrip session={session} />
+        <section className="stilio-jobs-seo">
+          <div className="stilio-container">
+            <p>{t("stilioJobs.seoText")}</p>
+          </div>
+        </section>
+
+        <footer className="stilio-footer">
+          <div className="stilio-container stilio-footer-grid">
+            <div>
+              <StorefrontLogo />
+              <p>{t("stilioJobs.footerDescription")}</p>
+              <NavLink to={buildLocalizedPath("/mobile")} className="stilio-footer-button">{t("stilioHome.app.cta")}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.platform")}</strong>
+              <NavLink to={buildLocalizedPath("/")}>{t("stilioHome.footer.about")}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog")}>{t("nav.catalog")}</NavLink>
+              <NavLink to={buildLocalizedPath("/jobs")}>{t("nav.jobs")}</NavLink>
+              <NavLink to={buildLocalizedPath("/pricing")}>{t("stilioHome.footer.pricing")}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.cities")}</strong>
+              <NavLink to={buildLocalizedPath("/catalog/kishinev")}>{(Array.isArray(jobCities) ? jobCities.find((item) => item.id === "kishinev")?.label : null) || "kishinev"}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog/balti")}>{(Array.isArray(jobCities) ? jobCities.find((item) => item.id === "balti")?.label : null) || "balti"}</NavLink>
+              <NavLink to={buildLocalizedPath("/catalog/cahul")}>{(Array.isArray(jobCities) ? jobCities.find((item) => item.id === "cahul")?.label : null) || "cahul"}</NavLink>
+            </div>
+            <div>
+              <strong>{t("stilioHome.footer.contact")}</strong>
+              <a href="mailto:hello@detailcrm.app">hello@detailcrm.app</a>
+              <a href="https://t.me/Iura_Michael" target="_blank" rel="noreferrer">{t("stilioJobs.postVacancy")}</a>
+            </div>
+          </div>
+          <div className="stilio-container stilio-footer-bottom">{t("stilioJobs.footerBottom")}</div>
+        </footer>
       </main>
     </MarketingShell>
   );
 }
 
 function MarketingPricingPage({ session }) {
-  const [billingInterval, setBillingInterval] = useState("monthly");
-  const [selectedPlan, setSelectedPlan] = useState("basic");
-  const plans = marketingPricingPlans[billingInterval] || marketingPricingPlans.monthly;
+  const { t } = useTranslation();
+  const [billing, setBilling] = useState("monthly");
+  const [selected, setSelected] = useState("solo");
+  const [openFaqIndex, setOpenFaqIndex] = useState(0);
+  const plans = marketingPricingPlans[billing] || marketingPricingPlans.monthly;
+  const planLabels = t("pricing.plans", { returnObjects: true });
+  const compareRows = t("pricing.compareRows", { returnObjects: true });
+  const pricingFaqItems = t("pricing.faqItems", { returnObjects: true });
 
-  function selectPlan(planId) {
-    setSelectedPlan(planId);
-    const formNode = document.getElementById("marketing-contact");
-    if (formNode) {
-      formNode.scrollIntoView({ behavior: "smooth", block: "start" });
+  function selectPlan(planId, shouldScroll = false) {
+    setSelected(planId);
+    if (shouldScroll) {
+      const formNode = document.getElementById("marketing-contact");
+      if (formNode) {
+        formNode.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }
   }
 
   return (
     <MarketingShell session={session}>
-      <main className="marketing-inner-page marketing-pricing-page">
-        <section className="pricing-page-hero">
-          <div className="container-marketing">
-            <div className="catalog-page-head reveal-on-scroll">
-              <h1>Тарифы для каталога, команды и подключений</h1>
-              <p>Три понятных пакета для центра: старт без оплаты, рабочий Solo и Professional для полноценной команды.</p>
+      <SEOHead
+        title={t("seo.pricingTitle")}
+        description={t("seo.pricingDescription")}
+        keywords="тарифы CRM для автомойки, CRM для детейлинга, CRM автосервис Молдова"
+        image="/og-home.jpg"
+        type="website"
+        canonicalPath="/pricing"
+      />
+      <main className="storefront-main stilio-pricing-page">
+        <PageHero
+          label={t("pricing.label")}
+          title={t("pricing.title")}
+          description={t("pricing.subtitle")}
+        >
+          <div className="sf-billing-toggle">
+            <button
+              type="button"
+              className={billing === "monthly" ? "active" : ""}
+              onClick={() => setBilling("monthly")}
+            >
+              {t("pricing.monthly")}
+            </button>
+            <button
+              type="button"
+              className={billing === "yearly" ? "active" : ""}
+              onClick={() => setBilling("yearly")}
+            >
+              {t("pricing.yearly")}
+            </button>
+          </div>
+        </PageHero>
+
+        <section className="sf-section">
+          <div className="sf-container">
+            <div className="sf-pricing-grid">
+              {plans.map((item) => {
+                const config = planLabels[item.id] || planLabels.basic;
+                const isSelected = selected === item.id;
+                return (
+                  <article
+                    key={`${billing}-${item.id}`}
+                    className={`sf-pricing-card selectable${isSelected ? " selected" : ""}`}
+                    onClick={() => selectPlan(item.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        selectPlan(item.id);
+                      }
+                    }}
+                  >
+                    <div className="sf-pricing-top">
+                      <div>
+                        <span className="sf-plan-name">{config.title}</span>
+                        <p>{config.subtitle}</p>
+                      </div>
+                      {item.id === "solo" ? <span className="sf-plan-badge">{t("pricing.popular")}</span> : null}
+                    </div>
+                    <div className="sf-plan-price-row">
+                      <strong>{item.price}</strong>
+                      <span>{item.id === "basic" ? t("pricing.forever") : t("pricing.perMonth")}</span>
+                    </div>
+                    {item.oldPrice ? <div className="sf-plan-old-price">{item.oldPrice}</div> : null}
+                    <button
+                      type="button"
+                      className={`storefront-button ${item.id === "basic" ? "storefront-button-ghost" : "storefront-button-primary"} storefront-button-full`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        selectPlan(item.id, true);
+                      }}
+                    >
+                      {isSelected ? t("pricing.selected") : config.cta}
+                    </button>
+                    <div className="sf-plan-divider" />
+                    <ul className="sf-plan-features">
+                      {config.features.slice(0, 5).map((feature) => (
+                        <li key={feature}>{feature}</li>
+                      ))}
+                    </ul>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>
 
-        <section className="pricing-tabs-section">
-          <div className="container-marketing">
-            <div className="pricing-tabs-shell reveal-on-scroll">
-              <span>Период оплаты</span>
-              <div className="pricing-tabs-row">
-                {marketingPricingIntervals.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={billingInterval === item.id ? "active" : ""}
-                    onClick={() => setBillingInterval(item.id)}
-                    style={
-                      billingInterval === item.id
-                        ? {
-                            background: "linear-gradient(135deg, #34d399 0%, #10b981 100%)",
-                            borderColor: "#22c55e",
-                            color: "#ffffff",
-                            boxShadow: "0 12px 28px rgba(16, 185, 129, 0.22)"
-                          }
-                        : undefined
-                    }
-                  >
-                    {item.label}
-                  </button>
-                ))}
+        <section className="sf-section">
+          <div className="sf-container">
+            <div className="sf-section-head centered reveal-on-scroll">
+              <div>
+                <h2>{t("pricing.compareTitle")}</h2>
+                <p>{t("pricing.compareSubtitle")}</p>
+                <NavLink to={buildLocalizedPath("/catalog")} className="sf-inline-link">{t("pricing.viewCenters")}</NavLink>
               </div>
             </div>
-            <div className="pricing-sales-note reveal-on-scroll">
-              <strong>Подключаем не только тариф, а рабочий контур центра.</strong>
-              <p>После выбора пакета мы созваниваемся, понимаем процесс, настраиваем CRM под нишу и обучаем владельца, менеджера и мастеров.</p>
+            <div className="sf-compare-table">
+              <div className="sf-compare-head">
+                <span>{t("pricing.compareFeatureLabel", "Возможности")}</span>
+                <span>{planLabels.basic.title}</span>
+                <span>{planLabels.solo.title}</span>
+                <span>{planLabels.professional.title}</span>
+              </div>
+              {compareRows.map((item) => (
+                <div key={item.label} className="sf-compare-row">
+                  <span>{item.label}</span>
+                  <span data-label={planLabels.basic.title}>{item.free}</span>
+                  <span data-label={planLabels.solo.title}>{item.pro}</span>
+                  <span data-label={planLabels.professional.title}>{item.business}</span>
+                </div>
+              ))}
             </div>
           </div>
         </section>
 
-        <section className="pricing-cards-section">
-          <div className="container-marketing">
-            <div className="pricing-cards-grid">
-              {plans.map((item) => (
-                <article key={`${billingInterval}-${item.name}`} className={`pricing-directory-card ${item.badge === "Popular" ? "featured" : ""}`}>
-                  <div className="pricing-directory-head">
-                    <strong>{item.name}</strong>
-                    {item.badge ? <span>{item.badge}</span> : null}
-                  </div>
-                  <p className="pricing-directory-description">{item.description}</p>
-                  <div className="pricing-directory-price-block">
-                    <div className="pricing-directory-price">{item.price}</div>
-                    {item.oldPrice ? <span className="pricing-directory-old-price">{item.oldPrice}</span> : null}
-                  </div>
-                  <p>{item.note}</p>
-                  <p className="pricing-directory-after-note">{item.afterNote}</p>
-                  <strong className="pricing-directory-features-title">{item.featuresTitle}</strong>
-                  <ul>
-                    {item.features.map((feature) => (
-                      <li key={feature}>{feature}</li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    className="button button-primary"
-                    onClick={() => selectPlan(item.id)}
-                  >
-                    Получить демо
+        <section className="sf-section sf-section-muted">
+          <div className="sf-container sf-faq-shell">
+            <div className="sf-section-head centered reveal-on-scroll">
+              <div>
+                <h2>{t("pricing.faqTitle")}</h2>
+              </div>
+            </div>
+            <div className="sf-faq-list">
+              {pricingFaqItems.map((item, index) => (
+                <article key={item.question} className="sf-faq-item">
+                  <button type="button" onClick={() => setOpenFaqIndex(openFaqIndex === index ? -1 : index)}>
+                    <span>{item.question}</span>
+                    <span>{openFaqIndex === index ? "−" : "+"}</span>
                   </button>
+                  {openFaqIndex === index ? <p>{item.answer}</p> : null}
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="pricing-benefits-section">
-          <div className="container-marketing">
-            <div className="pricing-benefits-grid">
-              {[
-                ["Каталог + CRM"],
-                ["Фото до/после"],
-                ["Статус машины"],
-                ["Telegram"]
-              ].map(([title]) => (
-                <article key={title} className="pricing-benefit-card reveal-on-scroll">
-                  <strong>{title}</strong>
-                </article>
-              ))}
-            </div>
+        <section className="sf-signup-shell">
+          <div className="sf-container">
+            <DemoRequestForm initialPlan={selected} initialBilling={billing} />
           </div>
         </section>
-        <section className="pricing-onboarding-section">
-          <div className="container-marketing">
-            <DemoRequestForm initialPlan={selectedPlan} initialBilling={billingInterval} />
-          </div>
-        </section>
-        <MarketingContactStrip session={session} />
       </main>
     </MarketingShell>
   );
 }
 
 function MarketingDemoPage({ session }) {
-  const [category, setCategory] = useState("Все");
-  const [search, setSearch] = useState("");
+  const { t, i18n: i18nInstance } = useTranslation();
+  const [category, setCategory] = useState("all");
+  const [subscribed, setSubscribed] = useState(false);
+  const [email, setEmail] = useState("");
+  const blogPosts = t("blog.posts", { returnObjects: true }).map((item) => ({
+    ...item,
+    dateLabel: formatLocalizedDate(item.publishedAt, i18nInstance.language),
+    image: getMarketingBlogImage(item.slug)
+  }));
+  const blogCategories = [
+    { key: "all", label: t("blog.allPosts") },
+    { key: "cases", label: t("blog.cases") },
+    { key: "sales", label: t("blog.sales") },
+    { key: "management", label: t("blog.management") }
+  ];
 
   const filteredPosts = useMemo(() => {
-    return marketingBlogPosts.filter((item) => {
-      const matchesCategory = category === "Все" || item.category === category;
-      const matchesSearch =
-        !search.trim() ||
-        `${item.title} ${item.excerpt}`.toLowerCase().includes(search.trim().toLowerCase());
-      return matchesCategory && matchesSearch;
-    });
-  }, [category, search]);
+    if (category === "all") {
+      return blogPosts.slice(1);
+    }
+    const categoryMap = {
+      cases: t("blog.cases"),
+      sales: t("blog.sales"),
+      management: t("blog.management")
+    };
+    return blogPosts.slice(1).filter((item) => item.category === categoryMap[category]);
+  }, [blogPosts, category, t]);
+  const featuredPost = blogPosts[0];
 
   return (
     <MarketingShell session={session}>
-      <main className="marketing-inner-page marketing-blog-page">
-        <section className="blog-page-hero">
-          <div className="container-marketing">
-            <div className="catalog-page-head reveal-on-scroll">
-              <h1>Как каталог + CRM работают для автоуслуг</h1>
-              <p>Материалы для владельца центра: как не терять заявки, как вести клиента по этапам и как показывать работу через статус и фото.</p>
-            </div>
-          </div>
-        </section>
+      <SEOHead
+        title={t("seo.blogTitle")}
+        description={t("seo.blogDescription")}
+        keywords="блог детейлинг, CRM автосервис советы, продажи автомойка, управление центром"
+        image="/og-home.jpg"
+        type="website"
+        canonicalPath="/blog"
+      />
+      <main className="storefront-main stilio-blog-page">
+        <PageHero
+          label={t("blog.label")}
+          title={t("blog.title")}
+          description={t("blog.subtitle")}
+        />
 
-        <section className="blog-toolbar-section">
-          <div className="container-marketing">
-            <div className="blog-toolbar reveal-on-scroll">
-              <div className="blog-category-row">
-                {marketingBlogCategories.map((item) => (
+        <section className="sf-section">
+          <div className="sf-container">
+            <div className="sf-toolbar-row reveal-on-scroll">
+              <div className="sf-pill-row">
+                {blogCategories.map((item) => (
                   <button
-                    key={item}
+                    key={item.key}
                     type="button"
-                    className={category === item ? "active" : ""}
-                    onClick={() => setCategory(item)}
+                    className={`sf-pill ${category === item.key ? "active" : ""}`}
+                    onClick={() => setCategory(item.key)}
                   >
-                    {item}
+                    {item.label}
                   </button>
                 ))}
               </div>
-              <div className="blog-toolbar-meta">
-                <strong>{filteredPosts.length} статей</strong>
-                <input
-                  type="text"
-                  placeholder="Поиск статьи"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </div>
             </div>
-          </div>
-        </section>
 
-        <section className="blog-grid-section">
-          <div className="container-marketing">
-            <div className="blog-grid">
-              {filteredPosts.map((item) => (
-                <article key={`${item.date}-${item.title}`} className="blog-card">
-                  <div className="blog-card-image-wrap">
-                    <img src={item.image} alt={item.title} className="blog-card-image" />
-                    <span className="blog-card-badge">{item.category}</span>
+            <article className="sf-feature-story reveal-on-scroll">
+              <div className="sf-feature-story-cover" style={{ background: featuredPost.cover, overflow: "hidden" }}>
+                <img
+                  src={featuredPost.image}
+                  alt={featuredPost.title}
+                  loading="lazy"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+                />
+                <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,23,42,0.12) 0%, rgba(15,23,42,0.6) 100%)" }} />
+                <span style={{ color: featuredPost.categoryAccent }}>{featuredPost.category}</span>
+                <div style={{ position: "absolute", right: 20, bottom: 20, zIndex: 1, color: "rgba(255,255,255,0.86)", fontSize: 14, fontWeight: 600 }}>
+                  {featuredPost.dateLabel}
+                </div>
+              </div>
+              <div className="sf-feature-story-body">
+                <span className="sf-section-kicker">{featuredPost.featuredLabel || t("blog.featured")}</span>
+                <h2>
+                  <NavLink to={buildLocalizedPath(`/blog/${featuredPost.slug}`)} className="sf-blog-link">
+                    {featuredPost.title}
+                  </NavLink>
+                </h2>
+                <p>{featuredPost.excerpt}</p>
+                <div className="sf-author-meta">
+                  <span>{featuredPost.author}</span>
+                  <div>
+                    <strong>{featuredPost.authorName}</strong>
+                    <small>{featuredPost.dateLabel} · {featuredPost.readTime}</small>
                   </div>
-                  <div className="blog-card-body">
-                    <div className="blog-card-meta">
-                      <span>{item.date}</span>
-                      <span>{item.views} просмотров</span>
-                    </div>
-                    <strong>{item.title}</strong>
+                </div>
+              </div>
+            </article>
+
+            <div className="sf-card-grid sf-card-grid-4">
+              {filteredPosts.map((item, index) => (
+                <article key={`${item.category}-${item.title}`} className="sf-blog-card reveal-on-scroll" style={{ transitionDelay: `${index * 0.03}s` }}>
+                  <div className="sf-blog-card-cover" style={{ background: item.cover, overflow: "hidden" }}>
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      loading="lazy"
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,23,42,0.08) 0%, rgba(15,23,42,0.42) 100%)" }} />
+                    <span style={{ color: item.categoryAccent }}>{item.category}</span>
+                  </div>
+                  <div className="sf-blog-card-body">
+                    <strong>
+                      <NavLink to={buildLocalizedPath(`/blog/${item.slug}`)} className="sf-blog-link">
+                        {item.title}
+                      </NavLink>
+                    </strong>
                     <p>{item.excerpt}</p>
-                    <a href="#marketing-contact">Читать статью</a>
+                    <div className="sf-blog-card-meta">
+                      <span>{item.author}</span>
+                      <small>{item.authorName} · {item.readTime}</small>
+                    </div>
                   </div>
                 </article>
               ))}
             </div>
           </div>
         </section>
-        <MarketingContactStrip session={session} />
+
+        <section className="sf-dark-cta">
+          <div className="sf-container sf-newsletter-shell">
+            <div>
+              <h2>{t("blog.newsletterTitle")}</h2>
+              <p>{t("blog.newsletterText")}</p>
+              <NavLink to={buildLocalizedPath("/catalog")} className="sf-inline-link sf-inline-link-light">{t("blog.newsletterCta")}</NavLink>
+            </div>
+            {subscribed ? (
+              <div className="sf-newsletter-success">{t("blog.newsletterSuccess")}</div>
+            ) : (
+              <form
+                className="sf-newsletter-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (email.trim()) {
+                    setSubscribed(true);
+                  }
+                }}
+              >
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder={t("blog.newsletterPlaceholder")}
+                />
+                <button type="submit" className="storefront-button storefront-button-primary">{t("blog.newsletterButton")}</button>
+              </form>
+            )}
+          </div>
+        </section>
+      </main>
+    </MarketingShell>
+  );
+}
+
+function MarketingBlogPostPage({ session, slug }) {
+  const { t, i18n: i18nInstance } = useTranslation();
+  const post = t("blog.posts", { returnObjects: true }).find((item) => item.slug === slug) || null;
+  const localizedPost = post
+    ? {
+        ...post,
+        dateLabel: formatLocalizedDate(post.publishedAt, i18nInstance.language),
+        image: getMarketingBlogImage(post.slug)
+      }
+    : null;
+  const body = localizedPost
+    ? [
+        localizedPost.excerpt,
+        t("common.articleBodyOne"),
+        t("common.articleFallback"),
+        t("common.articleBodyTwo")
+      ]
+    : [];
+
+  if (!localizedPost) {
+    return (
+      <MarketingShell session={session}>
+        <SEOHead
+          title={t("seo.articleNotFoundTitle")}
+          description={t("seo.articleNotFoundDescription")}
+          canonicalPath={`/blog/${slug}`}
+          image="/og-home.jpg"
+          robots="noindex,follow"
+        />
+        <main className="storefront-main stilio-blog-page">
+          <section className="sf-section">
+            <div className="sf-container">
+              <div className="sf-empty-state">
+                <strong>{t("blog.notFoundTitle")}</strong>
+                <p>{t("blog.notFoundText")}</p>
+                <NavLink to={buildLocalizedPath("/blog")} className="storefront-button storefront-button-primary">{t("blog.openBlog")}</NavLink>
+              </div>
+            </div>
+          </section>
+        </main>
+      </MarketingShell>
+    );
+  }
+
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: localizedPost.title,
+    author: {
+      "@type": "Person",
+      name: localizedPost.authorName
+    },
+    datePublished: localizedPost.publishedAt,
+    description: localizedPost.excerpt,
+    image: buildAbsoluteMarketingUrl("/og-home.jpg"),
+    mainEntityOfPage: buildAbsoluteMarketingUrl(buildLocalizedPath(`/blog/${localizedPost.slug}`))
+  };
+
+  return (
+    <MarketingShell session={session}>
+      <SEOHead
+        title={`${localizedPost.title} | DetailCRM`}
+        description={localizedPost.excerpt}
+        keywords={`detailcrm blog, ${localizedPost.category.toLowerCase()}, ${localizedPost.title.toLowerCase()}`}
+        image="/og-home.jpg"
+        type="article"
+        canonicalPath={`/blog/${localizedPost.slug}`}
+        schema={schema}
+      />
+      <main className="storefront-main stilio-blog-page">
+        <section className="sf-section">
+          <div className="sf-container">
+            <div className="sf-center-backline">
+              <NavLink to={buildLocalizedPath("/")} className="auth-backlink">{t("common.home")}</NavLink>
+              <span className="sf-breadcrumb-sep">›</span>
+              <NavLink to={buildLocalizedPath("/blog")} className="auth-backlink">{t("common.blog")}</NavLink>
+              <span className="sf-breadcrumb-sep">›</span>
+              <span className="sf-breadcrumb-current">{localizedPost.title}</span>
+            </div>
+            <article className="sf-blog-post reveal-on-scroll">
+              <div className="sf-blog-post-cover" style={{ background: localizedPost.cover, overflow: "hidden" }}>
+                <img
+                  src={localizedPost.image}
+                  alt={localizedPost.title}
+                  loading="lazy"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+                />
+                <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,23,42,0.12) 0%, rgba(15,23,42,0.62) 100%)" }} />
+                <span style={{ color: localizedPost.categoryAccent }}>{localizedPost.category}</span>
+              </div>
+              <div className="sf-blog-post-body">
+                <span className="sf-section-kicker">DetailCRM Blog</span>
+                <h1>{localizedPost.title}</h1>
+                <div className="sf-blog-post-meta">
+                  <strong>{localizedPost.authorName}</strong>
+                  <span>{localizedPost.dateLabel}</span>
+                  <span>{localizedPost.readTime}</span>
+                </div>
+                {body.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+                <div className="sf-blog-post-links">
+                  <NavLink to={buildLocalizedPath("/catalog")} className="storefront-button storefront-button-primary">{t("blog.newsletterCta")}</NavLink>
+                  <NavLink to={buildLocalizedPath("/pricing")} className="storefront-button storefront-button-ghost">{t("nav.pricing")}</NavLink>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
       </main>
     </MarketingShell>
   );
@@ -4706,6 +8975,13 @@ function MarketingLegalPage({ session, pageKey }) {
 
   return (
     <MarketingShell session={session}>
+      <SEOHead
+        title={`${page.title} | DetailCRM`}
+        description={page.intro}
+        image="/og-home.jpg"
+        type="website"
+        canonicalPath={`/${pageKey}`}
+      />
       <main className="marketing-inner-page legal-page">
         <section className="legal-hero">
           <div className="container-marketing">
@@ -4751,29 +9027,54 @@ function TopBar({
   const displayRoleLabel = isPlatformAdmin ? roleLabels.platform_admin : roleLabels[role] || roleLabels.manager;
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
+    <header
+      className="topbar"
+      style={{
+        minHeight: 56,
+        background: "var(--brand-surface)",
+        borderBottom: "1px solid var(--brand-border)",
+        padding: "0 24px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 16
+      }}
+    >
+      <div className="topbar-left" style={{ gap: 12, alignItems: "center" }}>
         <LogoWordmark />
         {!isPlatformAdmin && activeCompany ? (
           companies.length > 1 ? (
-            <label className="topbar-company-switch">
-              <span>Компания</span>
-              <select value={activeCompanyId || activeCompany.id} onChange={(event) => onCompanyChange?.(event.target.value)}>
+            <label className="topbar-company-switch" style={{ background: "transparent", border: "none", padding: 0, gap: 2 }}>
+              <span style={{ fontSize: 12, color: "var(--text-icon-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Компания</span>
+              <select
+                value={activeCompanyId || activeCompany.id}
+                onChange={(event) => onCompanyChange?.(event.target.value)}
+                style={{
+                  minWidth: 180,
+                  border: "1px solid var(--brand-border)",
+                  borderRadius: 10,
+                  padding: "8px 12px",
+                  background: "var(--brand-surface)",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: "var(--brand-text-strong)"
+                }}
+              >
                 {companies.map((company) => (
                   <option key={company.id} value={company.id}>
                     {company.name}
                   </option>
                 ))}
               </select>
-              <small className="topbar-company-meta">
+              <small className="topbar-company-meta" style={{ fontSize: 12, color: "var(--brand-text-muted)" }}>
                 {businessTypeLabels[activeCompany.business_type] || "Автосервис"} · {planLabels[activeCompany.plan_code] || "Старт"}
               </small>
             </label>
           ) : (
-            <div className="topbar-company-badge">
-              <span>Компания</span>
-              <strong>{activeCompany.name}</strong>
-              <small className="topbar-company-meta">
+            <div className="topbar-company-badge" style={{ background: "transparent", border: "none", padding: 0, gap: 2 }}>
+              <span style={{ fontSize: 12, color: "var(--text-icon-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Компания</span>
+              <strong style={{ fontSize: 14, color: "var(--brand-text-strong)" }}>{activeCompany.name}</strong>
+              <small className="topbar-company-meta" style={{ fontSize: 12, color: "var(--brand-text-muted)" }}>
                 {businessTypeLabels[activeCompany.business_type] || "Автосервис"} · {planLabels[activeCompany.plan_code] || "Старт"}
               </small>
             </div>
@@ -4781,35 +9082,60 @@ function TopBar({
         ) : null}
       </div>
 
-      <nav className="topbar-nav">
+      <nav className="topbar-nav" style={{ gap: 4 }}>
         {[...platformNavItems, ...centerNavItems].map((item) => (
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? "topbar-link active" : "topbar-link")}>
+          <NavLink
+            key={item.to}
+            to={item.to}
+            className={({ isActive }) => (isActive ? "topbar-link active" : "topbar-link")}
+            style={({ isActive }) => ({
+              height: 56,
+              display: "inline-flex",
+              alignItems: "center",
+              padding: "0 14px",
+              borderBottom: isActive ? "2px solid var(--brand-primary)" : "2px solid transparent",
+              color: isActive ? "var(--brand-primary)" : "var(--brand-text-muted)",
+              fontSize: 14,
+              fontWeight: isActive ? 700 : 600
+            })}
+          >
             {item.label}
           </NavLink>
         ))}
       </nav>
 
-      <div className="topbar-actions">
+      <div className="topbar-actions" style={{ gap: 12 }}>
         {!isPlatformAdmin && permissions.canCreateLead ? (
-          <NavLink to="/leads" className="button button-primary topbar-cta">
+          <NavLink
+            to="/leads?new=1"
+            className="button button-primary topbar-cta"
+            style={{
+              height: 40,
+              borderRadius: 10,
+              background: "var(--brand-primary)",
+              color: "var(--brand-on-primary-inverse)",
+              padding: "0 16px",
+              fontSize: 13,
+              fontWeight: 700,
+              display: "inline-flex",
+              alignItems: "center"
+            }}
+          >
             Новая заявка
           </NavLink>
         ) : null}
-        {!isPlatformAdmin && permissions.nav.includes("/settings") ? (
-          <NavLink
-            to="/settings"
-            className={({ isActive }) => (isActive ? "button button-outline active-outline" : "button button-outline")}
-          >
-            Настройки
-          </NavLink>
-        ) : null}
-        <div className="topbar-user">
-          <div className="user-meta">
-            <strong>{displayRoleLabel}</strong>
-            <span>{fullName}</span>
+        <div className="topbar-user" style={{ gap: 10 }}>
+          <div className="user-meta" style={{ textAlign: "right", lineHeight: 1.2 }}>
+            <strong style={{ fontSize: 13, color: "var(--brand-text-strong)" }}>{fullName}</strong>
+            <span style={{ fontSize: 12, color: "var(--brand-text-muted)" }}>{displayRoleLabel}</span>
           </div>
           <Avatar name={fullName} />
-          <button type="button" className="ghost-action" onClick={onSignOut}>
+          <button
+            type="button"
+            className="ghost-action"
+            onClick={onSignOut}
+            style={{ border: "none", background: "transparent", color: "var(--brand-text-muted)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+          >
             Выйти
           </button>
         </div>
@@ -4846,11 +9172,33 @@ function AppLayout({
         onCompanyChange={onCompanyChange}
       />
 
-      <main className="crm-main">
-        <div className="crm-summary-bar">
-          <span>{metrics.newCount} новых</span>
-          <span>{metrics.openTasks} открытых задач</span>
-          <span>{metrics.followUpCount} напоминаний на сегодня</span>
+      <main className="crm-main" style={{ background: "var(--brand-bg)" }}>
+        <div
+          className="crm-summary-bar"
+          style={{
+            background: "var(--brand-bg)",
+            borderBottom: "1px solid var(--brand-border)",
+            minHeight: 44,
+            display: "flex",
+            alignItems: "center",
+            gap: 20,
+            padding: "0 24px",
+            fontSize: 14,
+            color: "var(--brand-text-muted)"
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 999, background: "var(--state-danger)", display: "inline-block" }} />
+            {metrics.newCount} новых
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 999, background: "var(--brand-primary)", display: "inline-block" }} />
+            {metrics.openTasks} открытых задач
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <span style={{ width: 8, height: 8, borderRadius: 999, background: "var(--text-icon-muted)", display: "inline-block" }} />
+            {metrics.followUpCount} напоминаний на сегодня
+          </span>
         </div>
         {children}
       </main>
@@ -4869,8 +9217,13 @@ function MetricCard({ icon, label, value, accent = false, variant = "" }) {
   );
 }
 
-function DashboardPage({ metrics, leads, businessType = "detailing", onOpenLead }) {
+function DashboardPage({ metrics, leads, teamProfiles = [], businessType = "detailing", onOpenLead, onUpdateStatus, statusSavingId = null }) {
   const dashboardCopy = getOwnerDashboardCopy(businessType);
+  const activeDashboardLeads = useMemo(
+    () => leads.filter((lead) => !["delivered", "lost"].includes(getLeadStageKey(lead.status))),
+    [leads]
+  );
+  const visibleDashboardLeads = useMemo(() => activeDashboardLeads.slice(0, 8), [activeDashboardLeads]);
   const todayRevenue = useMemo(
     () =>
       leads
@@ -4883,7 +9236,6 @@ function DashboardPage({ metrics, leads, businessType = "detailing", onOpenLead 
   const deliveredCount = useMemo(() => leads.filter((lead) => getLeadStageKey(lead.status) === "delivered").length, [leads]);
   const waitingPaymentCount = useMemo(() => leads.filter((lead) => lead.status === "waiting_payment" || lead.payment_status === "unpaid").length, [leads]);
   const todayInWorkCount = useMemo(() => leads.filter((lead) => getLeadStageKey(lead.status) === "in_progress").length, [leads]);
-  const ownerActionCount = metrics.newCount + waitingApprovalCount + waitingPaymentCount + readyToDeliverCount;
   const repeatClientsCount = useMemo(() => {
     const countsByClient = new Map();
     leads.forEach((lead) => {
@@ -4903,243 +9255,180 @@ function DashboardPage({ metrics, leads, businessType = "detailing", onOpenLead 
         .sort((left, right) => getComparableDate(left.updated_at || left.created_at) - getComparableDate(right.updated_at || right.created_at)),
     [leads]
   );
+  const managerProfiles = useMemo(() => teamProfiles.filter((member) => member.role === "manager"), [teamProfiles]);
+  const detailerProfiles = useMemo(() => teamProfiles.filter((member) => member.role === "detailer"), [teamProfiles]);
+  const leadsInProgressCount = useMemo(
+    () => leads.filter((lead) => getLeadStageKey(lead.status) === "in_progress").length,
+    [leads]
+  );
+  const managerLoadCards = useMemo(
+    () =>
+      managerProfiles.map((member) => ({
+        id: member.id,
+        name: member.full_name || "Менеджер",
+        activeCount: leadsInProgressCount,
+        followUpCount: leads.filter(
+          (lead) =>
+            lead.follow_up_at &&
+            !["done", "delivered", "lost"].includes(getLeadStageKey(lead.status))
+        ).length,
+        newCount: leads.filter((lead) => getLeadStageKey(lead.status) === "new").length
+      })),
+    [leads, leadsInProgressCount, managerProfiles]
+  );
+  const detailerLoadCards = useMemo(
+    () =>
+      detailerProfiles.map((member) => {
+        const assignedLeads = leads.filter((lead) => lead.assigned_to === member.id);
+        return {
+          id: member.id,
+          name: member.full_name || "Мастер",
+          assignedCount: assignedLeads.filter((lead) => getLeadStageKey(lead.status) === "in_progress").length,
+          completedCount: assignedLeads.filter((lead) =>
+            ["done", "delivered"].includes(getLeadStageKey(lead.status))
+          ).length,
+          totalCount: assignedLeads.length
+        };
+      }),
+    [detailerProfiles, leads]
+  );
 
   return (
-    <section className="page-stack">
-      <div className="metrics-grid">
-        <MetricCard icon="КЛ" label={dashboardCopy.clientsLabel} value={metrics.clientsCount} accent />
-        <MetricCard icon="СГ" label={dashboardCopy.todayLabel} value={metrics.todayLeads} />
-        <MetricCard icon="€" label={dashboardCopy.revenueLabel} value={formatCurrency(metrics.monthRevenue)} />
-        <MetricCard icon="ЗД" label={dashboardCopy.tasksLabel} value={metrics.openTasks} />
+    <section className="page-stack" style={{ padding: 24, display: "grid", gap: 24 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: 16
+        }}
+      >
+        <article style={{ background: "var(--brand-primary)", border: "1px solid var(--brand-primary)", borderLeft: "4px solid var(--brand-primary-hover)", borderRadius: 16, padding: 18, boxShadow: "0 1px 2px var(--shadow-color-soft)" }}>
+          <div style={{ display: "inline-flex", width: 40, height: 40, borderRadius: 999, alignItems: "center", justifyContent: "center", background: "var(--brand-on-primary-inverse)", color: "var(--brand-primary)", fontSize: 12, fontWeight: 800, marginBottom: 14 }}>ЗС</div>
+          <strong style={{ display: "block", fontSize: 32, lineHeight: 1, color: "var(--brand-on-primary-inverse)" }}>{metrics.todayLeads}</strong>
+          <span style={{ display: "block", marginTop: 8, fontSize: 14, color: "var(--brand-on-primary-inverse)" }}>Заявок сегодня</span>
+        </article>
+        <article style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-border)", borderLeft: "4px solid var(--text-icon-muted)", borderRadius: 16, padding: 18, boxShadow: "0 1px 2px var(--shadow-color-soft)" }}>
+          <div style={{ display: "inline-flex", width: 40, height: 40, borderRadius: 999, alignItems: "center", justifyContent: "center", background: "var(--text-icon-muted)", color: "var(--brand-on-primary-inverse)", fontSize: 12, fontWeight: 800, marginBottom: 14 }}>ВР</div>
+          <strong style={{ display: "block", fontSize: 32, lineHeight: 1, color: "var(--brand-text-strong)" }}>{todayInWorkCount}</strong>
+          <span style={{ display: "block", marginTop: 8, fontSize: 14, color: "var(--brand-text-muted)" }}>В работе</span>
+        </article>
+        <article style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-border)", borderLeft: "4px solid var(--text-icon-muted)", borderRadius: 16, padding: 18, boxShadow: "0 1px 2px var(--shadow-color-soft)" }}>
+          <div style={{ display: "inline-flex", width: 40, height: 40, borderRadius: 999, alignItems: "center", justifyContent: "center", background: "var(--text-icon-muted)", color: "var(--brand-on-primary-inverse)", fontSize: 12, fontWeight: 800, marginBottom: 14 }}>ГТ</div>
+          <strong style={{ display: "block", fontSize: 32, lineHeight: 1, color: "var(--brand-text-strong)" }}>{readyToDeliverCount}</strong>
+          <span style={{ display: "block", marginTop: 8, fontSize: 14, color: "var(--brand-text-muted)" }}>Готово</span>
+        </article>
+        <article style={{ background: "var(--brand-primary)", border: "1px solid var(--brand-primary)", borderLeft: "4px solid var(--brand-primary-hover)", borderRadius: 16, padding: 18, boxShadow: "0 1px 2px var(--shadow-color-soft)" }}>
+          <div style={{ display: "inline-flex", width: 40, height: 40, borderRadius: 999, alignItems: "center", justifyContent: "center", background: "var(--brand-on-primary-inverse)", color: "var(--brand-primary)", fontSize: 12, fontWeight: 800, marginBottom: 14 }}>ВЫ</div>
+          <strong style={{ display: "block", fontSize: 36, lineHeight: 1, color: "var(--brand-on-primary-inverse)" }}>{formatCurrency(todayRevenue)}</strong>
+          <span style={{ display: "block", marginTop: 8, fontSize: 14, color: "var(--brand-on-primary-inverse)" }}>Выручка за день</span>
+        </article>
       </div>
 
-      <section className="surface-card owner-command-card">
-        <div className="section-title">
+      <section style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-border)", borderRadius: 16, boxShadow: "0 1px 2px var(--shadow-color-soft)", overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: 20, borderBottom: "1px solid var(--brand-border)" }}>
           <div>
-            <span className="eyebrow">Панель директора</span>
-            <h2>Сначала смотреть сюда</h2>
-            <p>Одна строка показывает, где нужно действие, где работа идёт нормально и где лежат деньги.</p>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "var(--brand-text-strong)" }}>Активные заявки</h2>
+            <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--brand-text-muted)" }}>
+              Показаны {visibleDashboardLeads.length} из {activeDashboardLeads.length} активных · {repeatClientsCount} повторных клиентов
+              {stuckLeads.length ? ` · ${stuckLeads.length} требуют внимания` : ""}
+            </p>
           </div>
-        </div>
-        <div className="owner-command-grid">
-          <article className="owner-command-tile owner-command-tile-action">
-            <span>Нужно действие</span>
-            <strong>{ownerActionCount}</strong>
-            <p>{metrics.newCount} новых, {waitingApprovalCount} согласовать, {waitingPaymentCount} оплатить, {readyToDeliverCount} выдать.</p>
-          </article>
-          <article className="owner-command-tile owner-command-tile-work">
-            <span>В работе сейчас</span>
-            <strong>{todayInWorkCount}</strong>
-            <p>Машины, по которым команда уже ведёт процесс.</p>
-          </article>
-          <article className="owner-command-tile owner-command-tile-ready">
-            <span>Готово / выдано</span>
-            <strong>{readyToDeliverCount} / {deliveredCount}</strong>
-            <p>Сначала выдать готовые, затем закрыть как выданные.</p>
-          </article>
-          <article className="owner-command-tile owner-command-tile-money">
-            <span>Деньги</span>
-            <strong>{formatCurrency(metrics.monthOutstandingRevenue)}</strong>
-            <p>Остаток к оплате. Сегодня оплачено: {formatCurrency(todayRevenue)}.</p>
-          </article>
+          <NavLink
+            to="/leads?new=1"
+            className="button button-primary"
+            style={{ height: 40, borderRadius: 10, background: "var(--brand-primary)", color: "var(--brand-on-primary-inverse)", padding: "0 16px", display: "inline-flex", alignItems: "center", fontSize: 14, fontWeight: 700 }}
+          >
+            + Новая заявка
+          </NavLink>
         </div>
 
-        <div className="owner-mini-strip">
-          <article><span>Клиентов</span><strong>{metrics.clientsCount}</strong></article>
-          <article><span>Повторных</span><strong>{repeatClientsCount}</strong></article>
-          <article><span>Зависших</span><strong>{stuckLeads.length}</strong></article>
-          <article><span>Открытых задач</span><strong>{metrics.openTasks}</strong></article>
-        </div>
-      </section>
-
-      <section className="surface-card month-summary-card owner-finance-card">
-        <div className="section-title">
-          <div>
-            <span className="eyebrow">Финансы</span>
-            <h2>Деньги и закрытые работы</h2>
-            <p>Главное по месяцу: сколько закрыто, сколько получено и сколько ещё должны.</p>
-          </div>
+        <div className="dashboard-active-table-head" style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr 0.9fr 0.8fr", gap: 16, padding: "14px 20px", background: "var(--brand-bg)", borderBottom: "1px solid var(--brand-border)", fontSize: 12, fontWeight: 700, color: "var(--brand-text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          <span>Авто</span>
+          <span>Услуга</span>
+          <span>Мастер</span>
+          <span>Статус</span>
+          <span>Время</span>
         </div>
 
-        <div className="month-summary-grid owner-finance-grid">
-          <article className="month-summary-stat">
-            <strong>{formatCurrency(metrics.monthPaidRevenue)}</strong>
-            <span>Получено за месяц</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{formatCurrency(metrics.monthOutstandingRevenue)}</strong>
-            <span>Остаток к оплате</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{formatCurrency(metrics.monthRevenue)}</strong>
-            <span>Касса за месяц</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{metrics.monthClosedLeads}</strong>
-            <span>Закрыто работ</span>
-          </article>
-        </div>
-
-        <div className="month-summary-grid payment-month-grid owner-finance-secondary">
-          <article className="month-summary-stat">
-            <strong>{formatCurrency(metrics.monthAverageTicket)}</strong>
-            <span>Средний чек</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{metrics.monthPaidLeads}</strong>
-            <span>Оплаченных заявок</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{metrics.monthPartialLeads}</strong>
-            <span>Частично оплачено</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{metrics.monthUnpaidLeads}</strong>
-            <span>Не оплачено заявок</span>
-          </article>
-          <article className="month-summary-stat">
-            <strong>{formatCurrency(metrics.monthDebtLeadsRevenue)}</strong>
-            <span>Долг по месяцу</span>
-          </article>
-        </div>
-
-        <div className="data-table compact-table period-summary-table">
-          <div className="table-head period-summary-head">
-            <span>Период</span>
-            <span>Заявок</span>
-            <span>Готово</span>
-            <span>Касса</span>
-            <span>Средний чек</span>
-          </div>
-          {metrics.periodSummaries.map((item) => (
-            <div key={item.key} className="table-body-row period-summary-row">
-              <span className="cell-strong">{item.label}</span>
-              <span>{item.leadsCount}</span>
-              <span>{item.doneCount}</span>
-              <span className="amount-cell">{formatCurrency(item.revenue)}</span>
-              <span className="amount-cell">{formatCurrency(item.averageTicket)}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="data-table compact-table period-summary-table">
-          <div className="table-head period-summary-head payment-period-head">
-            <span>Период</span>
-            <span>Оплачено</span>
-            <span>Остаток</span>
-            <span>Частично</span>
-            <span>Не оплач.</span>
-            <span>Наличные</span>
-            <span>Карта</span>
-            <span>Перевод</span>
-          </div>
-          {metrics.paymentPeriodSummaries.map((item) => (
-            <div key={item.key} className="table-body-row period-summary-row payment-period-row">
-              <span className="cell-strong">{item.label}</span>
-              <span className="amount-cell">{formatCurrency(item.paidRevenue)}</span>
-              <span className="amount-cell">{formatCurrency(item.outstandingRevenue)}</span>
-              <span>{item.partialCount}</span>
-              <span>{item.unpaidCount}</span>
-              <span className="amount-cell">{formatCurrency(item.cashRevenue)}</span>
-              <span className="amount-cell">{formatCurrency(item.cardRevenue)}</span>
-              <span className="amount-cell">{formatCurrency(item.transferRevenue)}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="data-table compact-table">
-          <div className="table-head month-revenue-head">
-            <span>Услуга</span>
-            <span>Заявок</span>
-            <span>Сумма</span>
-          </div>
-          {metrics.monthServiceRevenue.length ? (
-            metrics.monthServiceRevenue.map((item) => (
-              <div key={formatServiceName(item.name)} className="table-body-row month-revenue-row">
-                <span className="cell-strong">{formatServiceName(item.name)}</span>
-                <span>{item.count}</span>
-                <span className="amount-cell">{formatCurrency(item.total)}</span>
-              </div>
+        {visibleDashboardLeads.length ? (
+          visibleDashboardLeads.map((lead) => (
+              <button
+                key={lead.id}
+                type="button"
+                className="dashboard-active-table-row"
+                onClick={() => onOpenLead(lead.id)}
+                style={{
+                  width: "100%",
+                  display: "grid",
+                  gridTemplateColumns: "1.4fr 1fr 1fr 0.9fr 0.8fr",
+                  gap: 16,
+                  alignItems: "center",
+                  padding: "14px 20px",
+                  border: "none",
+                  borderBottom: "1px solid var(--brand-border)",
+                  background: "var(--brand-surface)",
+                  textAlign: "left",
+                  cursor: "pointer"
+                }}
+              >
+                <div>
+                  <strong style={{ display: "block", fontSize: 15, color: "var(--brand-text-strong)" }}>
+                    {[lead.clients?.car_make, lead.clients?.car_model].filter(Boolean).join(" ") || "Автомобиль уточняется"}
+                  </strong>
+                  <span style={{ fontSize: 13, color: "var(--text-icon-muted)" }}>{getLeadClientDisplayName(lead) || "Клиент без имени"}</span>
+                </div>
+                <span style={{ fontSize: 14, color: "var(--brand-text-muted)" }}>{formatServiceName(lead.services?.name)}</span>
+                {lead.assigned_detailer_name ? (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                    <Avatar name={lead.assigned_detailer_name} />
+                    <span style={{ fontSize: 14, color: "var(--brand-text-muted)" }}>{lead.assigned_detailer_name}</span>
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 14, color: "var(--state-warning)" }}>Не назначен</span>
+                )}
+                <span><StatusBadge status={lead.status} businessType={businessType} /></span>
+                <span style={{ fontSize: 13, color: "var(--text-icon-muted)" }}>{lead.preferred_time || formatShortDate(lead.created_at)}</span>
+              </button>
             ))
-          ) : (
-            <div className="table-empty-state">{dashboardCopy.serviceTableEmpty}</div>
-          )}
-        </div>
+        ) : (
+          <div className="table-empty-state">Пока нет активных заявок для панели директора.</div>
+        )}
       </section>
 
-      <section className="surface-card">
-        <div className="section-title">
-          <div>
-            <span className="eyebrow">{dashboardCopy.recentEyebrow}</span>
-            <h2>{dashboardCopy.recentTitle}</h2>
-          </div>
-        </div>
-
-        <div className="data-table">
-          <div className="table-head">
-            <span>Клиент</span>
-            <span>Услуга</span>
-            <span>Статус</span>
-            <span>Дата</span>
-            <span>Сумма</span>
-            <span>Действие</span>
-          </div>
-
-          {leads.length ? (
-            leads.slice(0, 6).map((lead) => (
-              <div key={lead.id} className="table-body-row">
-                <span className="cell-strong">{formatClientName(lead.clients?.name) || "Без имени"}</span>
-                <span>{formatServiceName(lead.services?.name)}</span>
-                <span>
-                  <StatusBadge status={lead.status} />
-                </span>
-                <span>{formatShortDate(lead.created_at)}</span>
-                <span className="amount-cell">{formatCurrency(getLeadAmount(lead))}</span>
-                <span>
-                  <NavLink to="/leads" className="table-link" onClick={() => onOpenLead(lead.id)}>
-                    Открыть
-                  </NavLink>
-                </span>
-              </div>
-            ))
-          ) : (
-            <div className="table-empty-state">Пока нет заявок для отображения.</div>
-          )}
-        </div>
-      </section>
-
-      <section className="surface-card">
-        <div className="section-title">
-          <div>
-            <span className="eyebrow">Требуют внимания</span>
-            <h2>Зависшие или чувствительные заказы</h2>
-          </div>
-        </div>
-        <div className="task-list">
-          {stuckLeads.length ? (
-            stuckLeads.slice(0, 6).map((lead) => (
+      {stuckLeads.length ? (
+        <section className="surface-card">
+          <div className="task-list">
+            {stuckLeads.slice(0, 6).map((lead) => (
               <article key={lead.id} className="task-item">
                 <div className="task-item-main">
                   <MiniIcon label="!" accent />
                   <div>
-                    <strong>{formatClientName(lead.clients?.name) || "Клиент без имени"}</strong>
+                    <strong>{getLeadClientDisplayName(lead) || "Клиент без имени"}</strong>
                     <span>{formatServiceName(lead.services?.name || "Услуга уточняется")}</span>
                   </div>
                 </div>
                 <div className="task-item-side manager-task-side">
                   <StatusBadge status={lead.status} businessType={businessType} />
                   <small>{formatDate(lead.updated_at || lead.created_at)}</small>
-                  <NavLink to="/leads" className="table-link" onClick={() => onOpenLead(lead.id)}>
+                  <button type="button" className="table-link" onClick={() => onOpenLead(lead.id)}>
                     Открыть
-                  </NavLink>
+                  </button>
+                  {typeof onUpdateStatus === "function" ? (
+                    <button
+                      type="button"
+                      className="button button-outline task-quick-action"
+                      disabled={statusSavingId === lead.id}
+                      onClick={() => onUpdateStatus(lead.id, getLeadStageKey(lead.status) === "in_progress" ? "done" : "in_progress")}
+                    >
+                      {statusSavingId === lead.id ? "Сохраняем..." : getLeadStageKey(lead.status) === "in_progress" ? "Готово" : "В работу"}
+                    </button>
+                  ) : null}
                 </div>
               </article>
-            ))
-          ) : (
-            <div className="table-empty-state">Сейчас нет заказов, которые выглядят зависшими для директора.</div>
-          )}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </section>
   );
 }
@@ -5165,17 +9454,20 @@ function PlatformOverviewPage({
   onApplyPlatformLaunchBundle,
   onApplyPlatformFullLaunchBundle,
   onCreatePlatformStarterAccess,
-  onCreatePlatformStarterBundle
+  onCreatePlatformStarterBundle,
+  onCreatePlatformCompany,
+  platformCompanyCreating = false
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [companyAudienceFilter, setCompanyAudienceFilter] = useState("all");
-  const [activeView, setActiveView] = useState("overview");
+  const [activeView, setActiveView] = useState("today");
   const [demoStatusFilter, setDemoStatusFilter] = useState("all");
   const [demoAudienceFilter, setDemoAudienceFilter] = useState("real");
   const [demoSourceFilter, setDemoSourceFilter] = useState("all");
   const [demoActivationFilter, setDemoActivationFilter] = useState("all");
   const [focusedCompanyId, setFocusedCompanyId] = useState("");
+  const [focusedLeadId, setFocusedLeadId] = useState("");
   const [companyMode, setCompanyMode] = useState("attention");
   const [launchFilter, setLaunchFilter] = useState("all");
   const [billingFilter, setBillingFilter] = useState("all");
@@ -5184,6 +9476,7 @@ function PlatformOverviewPage({
   const [qaFilter, setQaFilter] = useState("all");
   const [companyHandoffFilter, setCompanyHandoffFilter] = useState("all");
   const [realOnboardingFilter, setRealOnboardingFilter] = useState("all");
+  const [subscriptionHistoryVisibleCount, setSubscriptionHistoryVisibleCount] = useState(5);
   const [manualLeadSaving, setManualLeadSaving] = useState(false);
   const [manualLeadForm, setManualLeadForm] = useState({
     company_name: "",
@@ -5192,6 +9485,13 @@ function PlatformOverviewPage({
     owner_email: "",
     business_type: "detailing",
     plan: "basic"
+  });
+  const [showCompanyCreateForm, setShowCompanyCreateForm] = useState(false);
+  const [companyCreateForm, setCompanyCreateForm] = useState({
+    name: "",
+    owner_email: "",
+    plan_code: "starter",
+    billing_type: "manual"
   });
   const subscriptionsByCompanyId = useMemo(
     () => new Map(subscriptions.map((subscription) => [subscription.company_id, subscription])),
@@ -5210,6 +9510,37 @@ function PlatformOverviewPage({
     return grouped;
   }, [subscriptionEvents]);
   const companiesById = useMemo(() => new Map(companies.map((company) => [company.id, company])), [companies]);
+
+  function updateCompanyCreateField(event) {
+    const { name, value } = event.target;
+    setCompanyCreateForm((current) => ({
+      ...current,
+      [name]: value
+    }));
+  }
+
+  function closeCompanyCreateForm() {
+    if (platformCompanyCreating) {
+      return;
+    }
+
+    setShowCompanyCreateForm(false);
+    setCompanyCreateForm({
+      name: "",
+      owner_email: "",
+      plan_code: "starter",
+      billing_type: "manual"
+    });
+  }
+
+  async function handleCreatePlatformCompany(event) {
+    event.preventDefault();
+    const createdCompany = await onCreatePlatformCompany?.(companyCreateForm);
+
+    if (createdCompany) {
+      closeCompanyCreateForm();
+    }
+  }
 
   function getOverviewLaunchOptions(company, subscription, linkedDemoRequest = null) {
     const commerce = linkedDemoRequest ? getDemoRequestCommerceSnapshot(linkedDemoRequest) : null;
@@ -5327,6 +9658,20 @@ function PlatformOverviewPage({
       return bootstrapOverviewSubscription(company, subscription, linkedDemoRequest);
     }
 
+    const commercialStage = getCommercialCloseStage(subscription, subscriptionEventsByCompanyId.get(company.id) || []);
+
+    if (type === "prepare_manual" && ["manual_prepared", "invoice_sent", "payment_confirmed"].includes(commercialStage)) {
+      return true;
+    }
+
+    if (type === "invoice_sent" && ["invoice_sent", "payment_confirmed"].includes(commercialStage)) {
+      return true;
+    }
+
+    if (type === "confirm_paid" && commercialStage === "payment_confirmed") {
+      return true;
+    }
+
     const notesPrefix = subscription?.notes?.trim() || "";
     const payload = buildOverviewSubscriptionPayload(company, subscription, linkedDemoRequest, {
       status: "active"
@@ -5339,21 +9684,21 @@ function PlatformOverviewPage({
       payload.billing_status = "manual";
       payload.notes = [notesPrefix, "Creator: manual billing prepared"].filter(Boolean).join(" | ");
       payload.event_type_override = "manual_prepared";
-      payload.event_note_override = "Creator prepared manual billing and owner payment pack.";
+      payload.event_note_override = "Подготовлен manual billing и пакет для оплаты";
     }
 
     if (type === "invoice_sent") {
       payload.billing_status = "manual";
       payload.notes = [notesPrefix, "Creator: invoice sent to owner"].filter(Boolean).join(" | ");
       payload.event_type_override = "invoice_sent";
-      payload.event_note_override = "Creator sent invoice / payment instructions to the owner.";
+      payload.event_note_override = "Счёт и реквизиты отправлены владельцу";
     }
 
     if (type === "confirm_paid") {
       payload.billing_status = "active";
       payload.notes = [notesPrefix, "Creator: first payment confirmed"].filter(Boolean).join(" | ");
       payload.event_type_override = "payment_confirmed";
-      payload.event_note_override = "Creator confirmed first payment and activated paid billing.";
+      payload.event_note_override = "Оплата подтверждена, платный биллинг активирован";
     }
 
     if (type === "pause_after_no_payment") {
@@ -5361,7 +9706,7 @@ function PlatformOverviewPage({
       payload.billing_status = "paused";
       payload.notes = [notesPrefix, "Creator: paused after no payment confirmation"].filter(Boolean).join(" | ");
       payload.event_type_override = "payment_paused";
-      payload.event_note_override = "Creator paused the company after missing payment confirmation.";
+      payload.event_note_override = "Компания поставлена на паузу: нет подтверждения оплаты";
     }
 
     return onSaveCompanySubscription?.(company.id, payload);
@@ -5409,10 +9754,7 @@ function PlatformOverviewPage({
     }
 
     if (actionKey === "open_company") {
-      setActiveView("companies");
-      setCompanyMode("paid");
-      setFocusedCompanyId(item.company.id);
-      return true;
+      return openCompanyById(item.company.id, { companyMode: "paid" });
     }
 
     return false;
@@ -5830,6 +10172,42 @@ function PlatformOverviewPage({
       };
     });
   }, [filteredCompanies, subscriptionsByCompanyId]);
+  const subscriptionAttentionRows = useMemo(() => {
+    return subscriptionHealthRows
+      .map((item) => {
+        if (!item.subscription || !item.subscription.billing_status) {
+          return {
+            ...item,
+            reason: "Биллинг не задан",
+            priority: 400
+          };
+        }
+
+        if (item.subscription.billing_status === "past_due") {
+          return {
+            ...item,
+            reason: "Оплата просрочена",
+            priority: 350
+          };
+        }
+
+        if (item.subscription.billing_status === "trial" && item.trialDaysLeft != null && item.trialDaysLeft <= 7) {
+          return {
+            ...item,
+            reason:
+              item.trialDaysLeft < 0
+                ? `Триал истёк ${formatDate(item.subscription.trial_ends_at)}`
+                : `Триал до ${formatDate(item.subscription.trial_ends_at)}`,
+            priority: 300 - item.trialDaysLeft
+          };
+        }
+
+        return null;
+      })
+      .filter(Boolean)
+      .sort((left, right) => right.priority - left.priority || String(left.company?.name || "").localeCompare(String(right.company?.name || ""), "ru"))
+      .slice(0, 8);
+  }, [subscriptionHealthRows]);
   const demoConversionQueue = useMemo(() => {
     return realDemoRequests
       .filter((request) => ["qualified", "contacted"].includes(request.status || "new"))
@@ -6275,14 +10653,14 @@ function PlatformOverviewPage({
       },
       {
         key: "manual_prepared",
-        title: "Manual prepared",
+        title: "Оплата подготовлена",
         note: "Сумма и пакет уже собраны, следующий шаг: отправить счёт владельцу.",
         accent: "prepared",
         items: paidOnboardingRows.filter((item) => !item.paidReady && item.commercialStage === "manual_prepared")
       },
       {
         key: "invoice_sent",
-        title: "Invoice sent",
+        title: "Счёт отправлен",
         note: "Счёт уже отправлен, теперь важно быстро дожать до оплаты и активации.",
         accent: "sent",
         items: paidOnboardingRows.filter((item) => !item.paidReady && item.commercialStage === "invoice_sent")
@@ -6290,7 +10668,7 @@ function PlatformOverviewPage({
       {
         key: "payment_paused",
         title: "Пауза после оплаты",
-        note: "Компания зависла после паузы или без подтверждения. Нужен creator follow-up.",
+      note: "Компания зависла после паузы или без подтверждения. Нужен следующий контакт с владельцем.",
         accent: "paused",
         items: paidOnboardingRows.filter((item) => !item.paidReady && item.commercialStage === "payment_paused")
       }
@@ -6481,43 +10859,16 @@ function PlatformOverviewPage({
       )
       .slice(0, 16);
   }, [filteredCompanies]);
-  const companiesPanelRows = useMemo(() => {
-    if (companyMode === "attention") {
-      const rows = filteredCompanies.filter((company) => attentionCompanyIds.has(company.id));
-      return rows.length ? rows : filteredCompanies.slice(0, 16);
-    }
-
-    if (companyMode === "qa") {
-      return filteredQaRows.map((item) => item.company);
-    }
-
-    if (companyMode === "launch") {
-      return filteredLaunchPipelineRows.map((item) => item.company);
-    }
-
-    if (companyMode === "paid") {
-      return filteredPaidOnboardingRows.map((item) => item.company);
-    }
-
-    if (companyMode === "billing") {
-      return billingControlRows.map((item) => item.company);
-    }
-
-    if (companyMode === "autopilot") {
-      return autopilotCompanies;
-    }
-
-    if (companyMode === "handoff") {
-      return filteredCompanyHandoffRows.map((item) => item.company);
-    }
-
-    if (companyMode === "recent") {
-      return recentCompanies;
-    }
-
-    return filteredCompanies;
-  }, [attentionCompanyIds, autopilotCompanies, billingControlRows, companyMode, filteredCompanies, filteredCompanyHandoffRows, filteredLaunchPipelineRows, filteredPaidOnboardingRows, filteredQaRows, recentCompanies]);
+  const companiesPanelRows = useMemo(() => filteredCompanies, [filteredCompanies]);
+  const companiesQuickPickRows = useMemo(() => companiesPanelRows.slice(0, 8), [companiesPanelRows]);
+  const companyQuickPickIds = useMemo(() => new Set(companiesQuickPickRows.map((company) => company.id)), [companiesQuickPickRows]);
+  const companiesOverflowRows = useMemo(
+    () => companiesPanelRows.filter((company) => company.id !== focusedCompanyId && !companyQuickPickIds.has(company.id)),
+    [companiesPanelRows, companyQuickPickIds, focusedCompanyId]
+  );
   const companiesPanelCounts = {
+    trial: filteredCompanies.filter((company) => (subscriptionsByCompanyId.get(company.id)?.billing_status || "trial") === "trial").length,
+    active: filteredCompanies.filter((company) => company.status === "active").length,
     attention: attentionCompanies.length,
     qa: filteredQaRows.length,
     launch: filteredLaunchPipelineRows.length,
@@ -6538,6 +10889,150 @@ function PlatformOverviewPage({
     [companiesPanelRows, focusedCompanyId]
   );
   const focusedCompanySubscription = focusedCompany ? subscriptionsByCompanyId.get(focusedCompany.id) || null : null;
+  const focusedCompanyLinkedDemoRequest = focusedCompany ? latestDemoRequestByCompanyId.get(focusedCompany.id) || null : null;
+  const focusedCompanyActionGroups = useMemo(() => {
+    if (!focusedCompany) {
+      return [];
+    }
+
+    const linkedDemoRequest = focusedCompanyLinkedDemoRequest;
+    const launchOptions = getOverviewLaunchOptions(focusedCompany, focusedCompanySubscription, linkedDemoRequest);
+    const busy =
+      subscriptionSavingId === focusedCompany.id ||
+      launchBundleSavingId === focusedCompany.id ||
+      starterAccessCreatingId === focusedCompany.id ||
+      companyPackApplyingId === focusedCompany.id ||
+      demoRequestSavingId === linkedDemoRequest?.id;
+
+    return [
+      {
+        key: "launch",
+        title: "Запуск",
+        description: "Подготовка доступа, услуг и полного набора для первого старта компании.",
+        actions: [
+          {
+            key: "starter-bundle",
+            label: "Выдать доступы",
+            className: "button button-outline",
+            disabled: busy,
+            onClick: () => onCreatePlatformStarterBundle?.(focusedCompany.id)
+          },
+          {
+            key: "launch-bundle",
+            label: "Подготовить запуск",
+            className: "button button-secondary",
+            disabled: busy,
+            onClick: () => onApplyPlatformLaunchBundle?.(focusedCompany.id, launchOptions)
+          },
+          {
+            key: "full-launch",
+            label: "Полный запуск",
+            className: "button button-ghost",
+            disabled: busy,
+            onClick: () => onApplyPlatformFullLaunchBundle?.(focusedCompany.id, launchOptions)
+          }
+        ]
+      },
+      {
+        key: "billing",
+        title: "Биллинг",
+        description: "Отметки коммерческого контура: ручная оплата, отправка счёта и подтверждение оплаты.",
+        actions: [
+          {
+            key: "manual-billing",
+            label: "Подготовить оплату",
+            className: "button button-outline",
+            disabled: busy,
+            onClick: () => applyOverviewPaidAction("prepare_manual", focusedCompany, focusedCompanySubscription, linkedDemoRequest)
+          },
+          {
+            key: "invoice-sent",
+            label: "Счёт отправлен",
+            className: "button button-secondary",
+            disabled: busy,
+            onClick: () => applyOverviewPaidAction("invoice_sent", focusedCompany, focusedCompanySubscription, linkedDemoRequest)
+          },
+          {
+            key: "payment-confirmed",
+            label: "Оплата подтверждена",
+            className: "button button-ghost",
+            disabled: busy,
+            onClick: () => applyOverviewPaidAction("confirm_paid", focusedCompany, focusedCompanySubscription, linkedDemoRequest)
+          }
+        ]
+      },
+      {
+        key: "access",
+        title: "Доступ",
+        description: "Быстрые ссылки на публичную страницу, форму клиента, вход и CRM компании.",
+        actions: [
+          {
+            key: "open-company-page",
+            label: "Страница компании",
+            href: `/s/${encodeURIComponent(focusedCompany.slug || "")}`,
+            className: "button button-outline"
+          },
+          {
+            key: "copy-company-page",
+            label: "Копировать страницу",
+            className: "button button-ghost",
+            onClick: () => window.navigator?.clipboard?.writeText?.(`${window.location.origin}/s/${encodeURIComponent(focusedCompany.slug || "")}`)
+          },
+          {
+            key: "open-request-form",
+            label: "Форма клиента",
+            href: `/request?company_slug=${encodeURIComponent(focusedCompany.slug || "")}`,
+            className: "button button-outline"
+          },
+          {
+            key: "copy-request-form",
+            label: "Копировать форму",
+            className: "button button-ghost",
+            onClick: () => window.navigator?.clipboard?.writeText?.(
+              `${window.location.origin}/request?company_slug=${encodeURIComponent(focusedCompany.slug || "")}`
+            )
+          },
+          {
+            key: "open-login",
+            label: "Вход компании",
+            href: `/login?company_slug=${encodeURIComponent(focusedCompany.slug || "")}`,
+            className: "button button-outline"
+          },
+          {
+            key: "copy-login",
+            label: "Копировать вход",
+            className: "button button-ghost",
+            onClick: () => window.navigator?.clipboard?.writeText?.(
+              `${window.location.origin}/login?company_slug=${encodeURIComponent(focusedCompany.slug || "")}`
+            )
+          },
+          accessibleCompanyIds.has(focusedCompany.id)
+            ? {
+                key: "open-crm",
+                label: "Открыть CRM",
+                className: "button button-secondary",
+                onClick: () => onOpenCompany?.(focusedCompany.id)
+              }
+            : null
+        ].filter(Boolean)
+      }
+    ];
+  }, [
+    accessibleCompanyIds,
+    applyOverviewPaidAction,
+    companyPackApplyingId,
+    demoRequestSavingId,
+    focusedCompany,
+    focusedCompanyLinkedDemoRequest,
+    focusedCompanySubscription,
+    launchBundleSavingId,
+    onApplyPlatformFullLaunchBundle,
+    onApplyPlatformLaunchBundle,
+    onCreatePlatformStarterBundle,
+    onOpenCompany,
+    starterAccessCreatingId,
+    subscriptionSavingId
+  ]);
   const totalOpenLeadsInPlatform = companies.reduce((total, company) => total + Number(company.open_leads_count || 0), 0);
   const averageMembersPerCompany = totalCompanies ? Math.round(totalActiveMembers / totalCompanies) : 0;
   const averageClientsPerCompany = totalCompanies ? Math.round(totalClientsInPlatform / totalCompanies) : 0;
@@ -6793,7 +11288,6 @@ function PlatformOverviewPage({
       .sort((left, right) => right.openLeadsCount - left.openLeadsCount || right.leadsPerMember - left.leadsPerMember)
       .slice(0, 6);
   }, [filteredCompanies]);
-
   useEffect(() => {
     if (!companiesPanelRows.length) {
       if (focusedCompanyId) {
@@ -6816,57 +11310,250 @@ function PlatformOverviewPage({
     }
   }, [companyMode, filteredPaidCandidate, focusedCompanyId]);
 
-  function openDemoRequestById(requestId, status = "all") {
-    setActiveView("demo");
-    if (status) {
-      setDemoStatusFilter(status);
+  useEffect(() => {
+    if (!filteredDemoRequests.length) {
+      if (focusedLeadId) {
+        setFocusedLeadId("");
+      }
+      return;
     }
+
+    if (!focusedLeadId || !filteredDemoRequests.some((request) => request.id === focusedLeadId)) {
+      setFocusedLeadId(filteredDemoRequests[0].id);
+    }
+  }, [filteredDemoRequests, focusedLeadId]);
+
+  function scrollToPlatformTarget(...elementIds) {
     window.setTimeout(() => {
-      const element = document.getElementById(`platform-demo-request-${requestId}`);
-      if (element) {
-        element.scrollIntoView({ behavior: "smooth", block: "center" });
+      const target = elementIds
+        .map((id) => (id ? document.getElementById(id) : null))
+        .find(Boolean);
+
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }, 80);
   }
 
+  function openCompanyById(companyId, options = {}) {
+    if (!companyId) {
+      return false;
+    }
+
+    const {
+      view = "companies",
+      companyMode: nextCompanyMode = "all",
+      searchCompany = false
+    } = options;
+    const company = companiesById.get(companyId) || null;
+
+    setFocusedCompanyId(companyId);
+    if (nextCompanyMode) {
+      setCompanyMode(nextCompanyMode);
+    }
+    if (searchCompany && company?.name) {
+      setSearch(company.name);
+    }
+    if (view) {
+      setActiveView(view);
+    }
+
+    scrollToPlatformTarget(`platform-company-preview-${companyId}`, `platform-company-row-${companyId}`);
+    return true;
+  }
+
+  function openSubscriptionByCompanyId(companyId) {
+    if (!companyId) {
+      return false;
+    }
+
+    setFocusedCompanyId(companyId);
+    setActiveView("subscriptions");
+    scrollToPlatformTarget(`platform-subscription-row-${companyId}`);
+    return true;
+  }
+
+  function openDemoRequestById(requestId, status = "all") {
+    setActiveView("demo");
+    setFocusedLeadId(requestId);
+    if (status) {
+      setDemoStatusFilter(status);
+    }
+    scrollToPlatformTarget(`platform-demo-request-${requestId}`);
+  }
+
+  async function handleCreateCompanyFromDemoRequest(requestId, options = {}) {
+    const result = await onCreateCompanyFromDemoRequest?.(requestId);
+    const createdCompanyId = result?.company?.id || "";
+
+    if (createdCompanyId) {
+      openCompanyById(createdCompanyId, {
+        view: "companies",
+        companyMode: options.companyMode || "all",
+        searchCompany: true
+      });
+    }
+
+    return result;
+  }
+
+  const focusedLeadRequest =
+    filteredDemoRequests.find((request) => request.id === focusedLeadId) ||
+    filteredDemoRequests[0] ||
+    realDemoRequests[0] ||
+    demoRequests[0] ||
+    null;
+  const focusedLeadCompany = focusedLeadRequest?.connected_company_id
+    ? companiesById.get(focusedLeadRequest.connected_company_id) || null
+    : null;
+  const focusedLeadSubscription = focusedLeadCompany ? subscriptionsByCompanyId.get(focusedLeadCompany.id) || null : null;
+  const focusedLeadCommercialStage =
+    focusedLeadCompany && focusedLeadSubscription
+      ? formatCommercialCloseStage(
+          getCommercialCloseStage(
+            focusedLeadSubscription,
+            subscriptionEventsByCompanyId.get(focusedLeadCompany.id) || []
+          )
+        )
+      : "Не начато";
+  const recentStorefrontLeads = useMemo(() => {
+    const threshold = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return realDemoRequests
+      .filter((request) => getComparableDate(request.created_at) >= threshold)
+      .sort((left, right) => getComparableDate(right.created_at) - getComparableDate(left.created_at));
+  }, [realDemoRequests]);
+  const paymentRiskAmount = useMemo(
+    () =>
+      realPaidWaitingRows.reduce((total, item) => {
+        const monthly = Number(item.subscription?.price_monthly || item.company?.price_monthly || 0);
+        return total + (Number.isFinite(monthly) ? monthly : 0);
+      }, 0),
+    [realPaidWaitingRows]
+  );
+  const todayMoneyStats = [
+    {
+      label: "Доход в месяц",
+      value: `${platformEurFormatter.format(monthlyRecurringRevenue)} EUR`,
+      note: "Текущий MRR по активным оплатам",
+      tone: "success"
+    },
+    {
+      label: "Платят",
+      value: `${paidCompaniesCount} из ${totalCompanies} компаний`,
+      note: "Компании с активной или ручной оплатой",
+      tone: "neutral"
+    },
+    {
+      label: "Ждут оплаты",
+      value: String(realPaidWaitingRows.length),
+      note: paymentRiskAmount ? `${platformEurFormatter.format(paymentRiskAmount)} EUR в ожидании` : "Без суммы в риске",
+      tone: "danger"
+    }
+  ];
+  const todayTaskRows = useMemo(() => {
+    const rows = [];
+    const seen = new Set();
+
+    const pushRow = (row) => {
+      if (!row || seen.has(row.key)) {
+        return;
+      }
+
+      seen.add(row.key);
+      rows.push(row);
+    };
+
+    invoiceQueue.forEach((item) => {
+      if (!item?.company?.id) {
+        return;
+      }
+
+      if (item.commercialStage === "invoice_sent" || item.kind === "past_due" || item.kind === "paused") {
+        pushRow({
+          key: `payment-${item.company.id}`,
+          priority: item.kind === "past_due" ? 500 : item.kind === "paused" ? 470 : 450,
+          subject: item.company.name,
+          text: "Проверить оплату",
+          action: () => openCompanyById(item.company.id)
+        });
+      }
+
+      if (item.kind === "trial" && Number.isFinite(item.daysLeft) && item.daysLeft <= 7) {
+        pushRow({
+          key: `trial-${item.company.id}`,
+          priority: 320 - Math.max(item.daysLeft || 0, 0),
+          subject: item.company.name,
+          text: "Продлить или закрыть триал",
+          action: () => openCompanyById(item.company.id)
+        });
+      }
+    });
+
+    attentionCompanies.forEach((item) => {
+      if (!item.company?.id || item.company.owner_email) {
+        return;
+      }
+
+      pushRow({
+        key: `owner-${item.company.id}`,
+        priority: 260,
+        subject: item.company.name,
+        text: "Подключить владельца",
+        action: () => openCompanyById(item.company.id)
+      });
+    });
+
+    demoActivationQueue.forEach((item) => {
+      if (!item?.request?.id) {
+        return;
+      }
+
+      if (item.stage === "unlinked") {
+        pushRow({
+          key: `lead-company-${item.request.id}`,
+          priority: 220,
+          subject: item.request.company_name || item.request.name,
+          text: "Связать лид с компанией",
+          action: () => openDemoRequestById(item.request.id, item.request.status || "all")
+        });
+      }
+
+      if (item.stage === "ready_check" || item.stage === "not_connected") {
+        pushRow({
+          key: `lead-handoff-${item.request.id}`,
+          priority: 180,
+          subject: item.request.company_name || item.request.name,
+          text: "Передать владельцу",
+          action: () => openDemoRequestById(item.request.id, item.request.status || "all")
+        });
+      }
+    });
+
+    return rows.sort((left, right) => right.priority - left.priority || String(left.subject).localeCompare(String(right.subject), "ru"));
+  }, [attentionCompanies, demoActivationQueue, invoiceQueue]);
+  const visibleTodayTaskRows = todayTaskRows.slice(0, 7);
+  const recentLeadPreview = recentStorefrontLeads[0] || null;
+  const salesFunnel = [
+    { key: "new", label: "Новые", count: demoRequestSummary.newCount },
+    { key: "contacted", label: "Связались", count: demoRequestSummary.contactedCount },
+    { key: "qualified", label: "Квалифицированы", count: demoRequestSummary.qualifiedCount },
+    { key: "connected", label: "Подключены", count: demoRequestSummary.connectedCount },
+    { key: "paid", label: "Платят", count: paidCompaniesCount }
+  ];
+  const visibleSubscriptionEvents = recentSubscriptionEvents.slice(0, subscriptionHistoryVisibleCount);
+
   return (
-    <section className="page-stack">
-      <div className="page-header">
+    <section className="page-stack platform-shell">
+      <div className="page-header platform-header-row">
         <div>
+          <span className="eyebrow">Creator</span>
           <h1>Панель создателя</h1>
-          <p>Отдельный слой над CRM компаний: активации, тарифы и контроль подключенных центров.</p>
-        </div>
-        <div className="page-header-actions">
-          <input
-            className="search-input"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Поиск по компании, владельцу, телефону, почте"
-          />
-          <select
-            className="search-input platform-filter-select"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-          >
-            <option value="all">Все статусы</option>
-            <option value="active">Активные</option>
-            <option value="paused">На паузе</option>
-            <option value="archived">Архив</option>
-          </select>
-          <select
-            className="search-input platform-filter-select"
-            value={companyAudienceFilter}
-            onChange={(event) => setCompanyAudienceFilter(event.target.value)}
-          >
-            <option value="all">Все компании</option>
-            <option value="real">Только реальные</option>
-            <option value="demo">Только demo</option>
-          </select>
+          <p>Detail CRM · Молдова</p>
         </div>
       </div>
 
-      <div className="crm-summary-bar">
-        <button type="button" className={`tab-button ${activeView === "overview" ? "active" : ""}`} onClick={() => setActiveView("overview")}>
+      <div className="crm-summary-bar platform-tab-strip">
+        <button type="button" className={`tab-button ${activeView === "today" ? "active" : ""}`} onClick={() => setActiveView("today")}>
           Обзор
         </button>
         <button type="button" className={`tab-button ${activeView === "companies" ? "active" : ""}`} onClick={() => setActiveView("companies")}>
@@ -6880,44 +11567,698 @@ function PlatformOverviewPage({
         </button>
       </div>
 
-      {activeView === "overview" ? (
+      {activeView === "today" ? (
         <>
-          <div className="metrics-grid">
-            <MetricCard icon="LV" label="Реальных компаний" value={totalRealCompanies} accent />
-            <MetricCard icon="АК" label="Активных" value={activeCompanies} variant="success" />
-            <MetricCard icon="PS" label="На паузе" value={pausedCompanies} variant="warning" />
-            <MetricCard icon="ЛД" label="Лидов на запуск" value={realDemoRequests.length} variant="info" />
-            <MetricCard icon="ЛЮ" label="Сотрудников" value={totalActiveMembers} />
-            <MetricCard icon="CL" label="Клиентов на платформе" value={totalClientsInPlatform} />
-            <MetricCard icon="MR" label="MRR" value={`${platformEurFormatter.format(monthlyRecurringRevenue)} EUR`} variant="success" />
+          <div className="platform-kpi-grid platform-kpi-grid-3">
+            {todayMoneyStats.map((item) => (
+              <article key={item.label} className={`platform-kpi-card tone-${item.tone}`}>
+                <span>{item.label}</span>
+                <strong>{item.value}</strong>
+                <p>{item.note}</p>
+              </article>
+            ))}
           </div>
 
-          <section className="surface-card platform-priority-surface">
+          <section className="surface-card">
             <div className="section-title">
               <div>
-                <span className="eyebrow">Creator focus</span>
-                <h2>Сначала смотри сюда</h2>
+                <span className="eyebrow">Сегодня</span>
+                <h2>Что сделать сегодня</h2>
               </div>
             </div>
 
-            <div className="platform-priority-grid">
-              <article className="platform-priority-card priority-danger">
-                <span>Нужны действия</span>
-                <strong>{attentionCompanies.length}</strong>
-                <p>Просрочки, лимиты, паузы и компании без полного контакта владельца.</p>
-              </article>
+            {visibleTodayTaskRows.length ? (
+              <>
+                <div className="platform-task-list">
+                  {visibleTodayTaskRows.map((item) => (
+                    <div key={item.key} className="platform-task-row">
+                      <div className="platform-task-copy">
+                        <strong>{item.subject}</strong>
+                        <span>{item.text}</span>
+                      </div>
+                      <button type="button" className="button button-outline" onClick={item.action}>
+                        Открыть
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                {todayTaskRows.length > visibleTodayTaskRows.length ? (
+                  <div className="platform-task-foot">
+                    <button
+                      type="button"
+                      className="button button-ghost button-inline"
+                      onClick={() => setActiveView("subscriptions")}
+                    >
+                      Показать все {todayTaskRows.length} →
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="platform-empty-ok">Сегодня всё спокойно — срочных действий нет</div>
+            )}
+          </section>
 
-              <article className="platform-priority-card priority-warning">
-                <span>Скоро решения</span>
-                <strong>{renewalRadar.length}</strong>
-                <p>Ближайшие продления и триалы, которые скоро надо переводить или закрывать.</p>
-              </article>
+          {recentLeadPreview ? (
+            <section className="surface-card">
+              <div className="section-title">
+                <div>
+                  <span className="eyebrow">За 7 дней</span>
+                  <h2>Новое за 7 дней</h2>
+                </div>
+              </div>
 
-              <article className="platform-priority-card priority-success">
-                <span>Здоровые активные</span>
-                <strong>{Math.max(activeCompanies - attentionCompanies.filter((item) => item.company.status === "active").length, 0)}</strong>
-                <p>Активные компании без явных сигналов, которые сейчас не требуют ручного вмешательства.</p>
+              <div className="platform-recent-strip">
+                <span>
+                  Новых лидов с витрины: {recentStorefrontLeads.length} · Последний:{" "}
+                  <strong>{recentLeadPreview.company_name || recentLeadPreview.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => openDemoRequestById(recentLeadPreview.id, recentLeadPreview.status || "all")}
+                >
+                  Открыть
+                </button>
+              </div>
+            </section>
+          ) : null}
+        </>
+      ) : null}
+
+      {activeView === "companies" ? (
+        <>
+          <section className="surface-card platform-filter-toolbar">
+            <div className="page-header-actions">
+              <input
+                className="search-input"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Поиск по компании, владельцу, телефону, почте"
+              />
+              <select
+                className="search-input platform-filter-select"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="all">Все статусы</option>
+                <option value="active">Активные</option>
+                <option value="paused">На паузе</option>
+                <option value="archived">Архив</option>
+              </select>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setShowCompanyCreateForm((current) => !current)}
+              >
+                {showCompanyCreateForm ? "Скрыть форму" : "Добавить компанию"}
+              </button>
+            </div>
+          </section>
+
+          {showCompanyCreateForm ? (
+            <section className="surface-card">
+              <div className="section-title">
+                <div>
+                  <span className="eyebrow">Новая компания</span>
+                  <h2>Создать компанию без demo request</h2>
+                </div>
+              </div>
+
+              <form className="platform-subscription-form" onSubmit={handleCreatePlatformCompany}>
+                <label>
+                  Название компании
+                  <input
+                    name="name"
+                    value={companyCreateForm.name}
+                    onChange={updateCompanyCreateField}
+                    placeholder="Например, North Bay Auto Spa"
+                    required
+                  />
+                </label>
+
+                <label>
+                  Email владельца
+                  <input
+                    name="owner_email"
+                    type="email"
+                    value={companyCreateForm.owner_email}
+                    onChange={updateCompanyCreateField}
+                    placeholder="owner@company.md"
+                    required
+                  />
+                </label>
+
+                <label>
+                  Тариф
+                  <select name="plan_code" value={companyCreateForm.plan_code} onChange={updateCompanyCreateField}>
+                    <option value="starter">Старт</option>
+                    <option value="pro">Про</option>
+                    <option value="studio">Энтерпрайз</option>
+                  </select>
+                </label>
+
+                <label>
+                  Тип оплаты
+                  <select name="billing_type" value={companyCreateForm.billing_type} onChange={updateCompanyCreateField}>
+                    <option value="manual">Вручную</option>
+                    <option value="automatic">Автоматически</option>
+                  </select>
+                </label>
+
+                <div className="platform-company-create-actions">
+                  <button type="submit" className="button button-primary" disabled={platformCompanyCreating}>
+                    {platformCompanyCreating ? "Создаём..." : "Создать"}
+                  </button>
+                  <button type="button" className="button button-outline" disabled={platformCompanyCreating} onClick={closeCompanyCreateForm}>
+                    Отмена
+                  </button>
+                </div>
+              </form>
+            </section>
+          ) : null}
+
+          <section className="surface-card">
+            <div className="section-title">
+              <div>
+                <span className="eyebrow">Компании</span>
+                <h2>Кто платит и кто требует действия</h2>
+              </div>
+              <div className="section-title-aux">
+                <span>{companiesPanelRows.length} в списке</span>
+              </div>
+            </div>
+
+            <div className="platform-company-list">
+              {companiesPanelRows.length ? (
+                companiesPanelRows.map((company) => {
+                  const subscription = subscriptionsByCompanyId.get(company.id) || null;
+                  const planCode = subscription?.plan_code || company.plan_code || "starter";
+                  const ownerExists = Boolean(company.owner_name || company.owner_email);
+
+                  return (
+                    <article
+                      id={`platform-company-row-${company.id}`}
+                      key={`company-row-${company.id}`}
+                      className={`platform-company-list-row compact status-${company.status} ${focusedCompanyId === company.id ? "active" : ""}`}
+                      onClick={() => openCompanyById(company.id)}
+                    >
+                      <div className="platform-company-list-main">
+                        <div className="platform-company-list-title">
+                          <strong>{company.name}</strong>
+                          <span className={`platform-status-chip status-${company.status}`}>{formatCompanyStatus(company.status)}</span>
+                        </div>
+                        <span className="platform-company-list-inline-meta">
+                          {planLabels[planCode] || planCode || "Старт"} · Владелец:{" "}
+                          <b className={ownerExists ? "platform-owner-ok" : "platform-owner-missing"}>{ownerExists ? "есть" : "НЕТ"}</b>
+                        </span>
+                      </div>
+                      <div className="platform-company-list-actions">
+                        <button type="button" className="button button-primary" onClick={() => openCompanyById(company.id)}>
+                          Выбрать
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })
+              ) : (
+                <div className="empty-state">По текущему фильтру компаний нет.</div>
+              )}
+            </div>
+          </section>
+
+          {focusedCompany ? (
+            <PlatformCompanyPreview
+              company={focusedCompany}
+              subscription={focusedCompanySubscription}
+              linkedDemoRequest={focusedCompanyLinkedDemoRequest}
+              canOpenCrm={accessibleCompanyIds.has(focusedCompany.id)}
+              actionGroups={focusedCompanyActionGroups}
+              onOpenCompany={onOpenCompany}
+              onOpenDemoRequest={openDemoRequestById}
+            />
+          ) : (
+            <div className="empty-state">Пока ничего не выбрано.</div>
+          )}
+        </>
+      ) : null}
+
+      {activeView === "subscriptions" ? (
+        <section className="surface-card">
+          {subscriptionAttentionRows.length ? (
+            <div className="platform-subscription-attention">
+              <div className="section-title">
+                <div>
+                  <span className="eyebrow">Подписки</span>
+                  <h2>Требуют внимания</h2>
+                </div>
+              </div>
+
+              <div className="platform-subscription-health-grid">
+                {subscriptionAttentionRows.map((item) => (
+                  <article key={item.company.id} className="platform-subscription-health-card needs-action">
+                    <span>{item.company.name}</span>
+                    <strong>{item.reason}</strong>
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={() => openCompanyById(item.company.id)}
+                    >
+                      Открыть
+                    </button>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="table-shell">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Компания</th>
+                  <th>Владелец</th>
+                  <th>Статус</th>
+                  <th>Тариф</th>
+                  <th>Биллинг</th>
+                  <th>Цена/мес</th>
+                  <th>Подключена</th>
+                  <th>Ключевая дата</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredCompanies.map((company) => {
+                  const subscription = subscriptionsByCompanyId.get(company.id) || null;
+                  const ownerLabel = company.owner_name || company.owner_email || company.contact_email || "";
+                  const keyDate = subscription?.trial_ends_at || subscription?.renews_at || null;
+                  return (
+                    <tr id={`platform-subscription-row-${company.id}`} key={`${company.id}-subscription`}>
+                      <td>{company.name}</td>
+                      <td>
+                        {ownerLabel ? (
+                          <div className="platform-table-stack">
+                            <strong>{company.owner_name || company.owner_email || company.contact_email}</strong>
+                            {company.owner_name && (company.owner_email || company.contact_email) ? <span>{company.owner_email || company.contact_email}</span> : null}
+                          </div>
+                        ) : (
+                          <span className="platform-owner-missing">—</span>
+                        )}
+                      </td>
+                      <td>{formatCompanyStatus(company.status)}</td>
+                      <td>{planLabels[subscription?.plan_code || company.plan_code] || subscription?.plan_code || company.plan_code || "Старт"}</td>
+                      <td>{subscription?.billing_status ? formatBillingStatus(subscription.billing_status) : "Не задан"}</td>
+                      <td>{subscription?.price_monthly ? `${Number(subscription.price_monthly)} EUR` : "Не задана"}</td>
+                      <td>{formatDate(company.owner_connected_at || company.created_at)}</td>
+                      <td>{keyDate ? formatDate(keyDate) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="platform-revenue-plan-grid">
+            {revenueByPlan.map((item) => (
+              <article key={`${item.planCode}-revenue`} className="platform-revenue-plan-card">
+                <span>{planLabels[item.planCode] || item.planCode}</span>
+                <strong>{platformEurFormatter.format(item.mrr)} EUR</strong>
+                <p>{item.companies} компаний на тарифе</p>
+                <small>{item.atRisk ? `${platformEurFormatter.format(item.atRisk)} EUR в зоне риска` : "Без выручки под риском"}</small>
               </article>
+            ))}
+          </div>
+
+          <div className="platform-history-block">
+            <div className="section-title">
+              <div>
+                <span className="eyebrow">История</span>
+                <h2>Последние изменения по подпискам</h2>
+              </div>
+            </div>
+
+            <div className="platform-history-list">
+              {visibleSubscriptionEvents.length ? (
+                visibleSubscriptionEvents.map((event) => {
+                  const company = companies.find((item) => item.id === event.company_id);
+                  return (
+                    <article key={event.id} className="platform-history-item">
+                      <div className="platform-history-head">
+                        <strong>{company?.name || "Компания"}</strong>
+                        <span>{formatDateTime(event.created_at)}</span>
+                      </div>
+                      <div className="platform-history-meta">
+                        <span>{formatSubscriptionEventType(event.event_type)}</span>
+                        <span>{event.payload?.plan_code ? `Тариф: ${planLabels[event.payload.plan_code] || event.payload.plan_code}` : null}</span>
+                        <span>{event.payload?.billing_status ? `Биллинг: ${formatBillingStatus(event.payload.billing_status)}` : null}</span>
+                      </div>
+                      <p>{formatSubscriptionEventNote(event.note)}</p>
+                    </article>
+                  );
+                })
+              ) : (
+                <div className="empty-state">История изменений пока пустая.</div>
+              )}
+            </div>
+            {recentSubscriptionEvents.length > visibleSubscriptionEvents.length ? (
+              <div className="platform-task-foot">
+                <button
+                  type="button"
+                  className="button button-ghost button-inline"
+                  onClick={() => setSubscriptionHistoryVisibleCount((current) => current + 5)}
+                >
+                  Показать ещё
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {activeView === "demo" ? (
+        <>
+          {firstRealOnboardingCandidate ? (
+            <section className="surface-card">
+              {(() => {
+                const realOnboardingCommercialContext = firstRealOnboardingLaunchRecord
+                  ? getOverviewCommercialContext(
+                      firstRealOnboardingLaunchRecord.company,
+                      firstRealOnboardingLaunchRecord.subscription,
+                      firstRealOnboardingCandidate.request,
+                      { nextStep: firstRealOnboardingLaunchRecord.nextStep }
+                    )
+                  : null;
+                const candidateCommerce =
+                  firstRealOnboardingCandidate.commerce || getDemoRequestCommerceSnapshot(firstRealOnboardingCandidate.request);
+
+                return (
+                  <article className="platform-priority-hero readiness-almost_ready">
+                    <div className="platform-priority-hero-head">
+                      <div>
+                        <span className="eyebrow">Активный лид</span>
+                        <h3>{firstRealOnboardingCandidate.request.company_name || firstRealOnboardingCandidate.request.name}</h3>
+                        <p>
+                          {formatStorefrontPlanLabel(getDemoRequestCommerceSnapshot(firstRealOnboardingCandidate.request).plan)} ·{" "}
+                          {firstRealOnboardingCandidate.billingPeriodLabel} ·{" "}
+                          {businessTypeLabels[firstRealOnboardingCandidate.request.business_type] || "Автосервис"}
+                        </p>
+                      </div>
+                      <div className="platform-priority-hero-chips">
+                        <span className={`platform-status-chip demo-status-chip status-${firstRealOnboardingCandidate.request.status || "new"}`}>
+                          {formatDemoRequestStatus(firstRealOnboardingCandidate.request.status)}
+                        </span>
+                        <span className={`platform-status-chip activation-stage-chip stage-${firstRealOnboardingCandidate.stage}`}>
+                          {formatActivationStage(firstRealOnboardingCandidate.stage)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="platform-priority-hero-grid">
+                      <div>
+                        <span>Контакт</span>
+                        <strong>{firstRealOnboardingCandidate.request.phone || "Не указан"}</strong>
+                      </div>
+                      <div>
+                        <span>Email владельца</span>
+                        <strong>{candidateCommerce.ownerEmail || "Не указан"}</strong>
+                      </div>
+                      <div>
+                        <span>Следующий шаг</span>
+                        <strong>{firstRealOnboardingCandidate.nextStep}</strong>
+                      </div>
+                      <div>
+                        <span>Компания</span>
+                        <strong>{firstRealOnboardingCandidate.linkedCompany?.name || "Ещё не создана"}</strong>
+                      </div>
+                      <div>
+                        <span>Биллинг</span>
+                        <strong>{firstRealOnboardingCandidate.linkedSubscription ? formatBillingStatus(firstRealOnboardingCandidate.linkedSubscription.billing_status) : "Подписки ещё нет"}</strong>
+                      </div>
+                      {realOnboardingCommercialContext ? (
+                        <div>
+                          <span>Сумма</span>
+                          <strong>
+                            {realOnboardingCommercialContext.chargeAmount
+                              ? `${platformEurFormatter.format(realOnboardingCommercialContext.chargeAmount)} ${realOnboardingCommercialContext.chargeSuffix}`
+                              : "Уточнить вручную"}
+                          </strong>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="platform-priority-hero-actions">
+                      {firstRealOnboardingCandidate.stage === "unlinked" ? (
+                        <button
+                          type="button"
+                          className="button button-primary"
+                          disabled={demoRequestSavingId === firstRealOnboardingCandidate.request.id}
+                          onClick={() => handleCreateCompanyFromDemoRequest(firstRealOnboardingCandidate.request.id)}
+                        >
+                          {String(candidateCommerce.billing || "").toLowerCase() === "free_month" ? "Быстрый free month" : "Создать компанию"}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="button button-outline"
+                        onClick={() => openDemoRequestById(firstRealOnboardingCandidate.request.id, firstRealOnboardingCandidate.request.status || "all")}
+                      >
+                        Открыть передачу
+                      </button>
+                      {firstRealOnboardingCandidate.linkedCompany ? (
+                        <button
+                          type="button"
+                          className="button button-outline"
+                          onClick={() => openCompanyById(firstRealOnboardingCandidate.linkedCompany.id)}
+                        >
+                          Открыть компанию
+                        </button>
+                      ) : null}
+                      {firstRealOnboardingLaunchRecord && firstRealOnboardingPrimaryAction ? (
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          disabled={
+                            subscriptionSavingId === firstRealOnboardingLaunchRecord.company.id ||
+                            launchBundleSavingId === firstRealOnboardingLaunchRecord.company.id ||
+                            starterAccessCreatingId === firstRealOnboardingLaunchRecord.company.id ||
+                            companyPackApplyingId === firstRealOnboardingLaunchRecord.company.id
+                          }
+                          onClick={() =>
+                            executePrimaryPaidAction(
+                              firstRealOnboardingPrimaryAction.key,
+                              firstRealOnboardingLaunchRecord,
+                              firstRealOnboardingCandidate.request
+                            )
+                          }
+                        >
+                          {firstRealOnboardingPrimaryAction.label}
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })()}
+            </section>
+          ) : null}
+
+          <section className="surface-card">
+            <form className="platform-manual-lead-card" onSubmit={handleCreateManualLead}>
+              <div className="platform-manual-lead-head">
+                <div>
+                  <span className="eyebrow">Ручной лид</span>
+                  <h3>Добавить лид на быстрый запуск</h3>
+                </div>
+                <p>Для первого платного онбординга, когда владелец пришёл не через витрину.</p>
+              </div>
+
+              <div className="platform-manual-lead-grid">
+                <label>
+                  Компания
+                  <input
+                    type="text"
+                    required
+                    placeholder="Название центра"
+                    value={manualLeadForm.company_name}
+                    onChange={(event) => setManualLeadForm((current) => ({ ...current, company_name: event.target.value }))}
+                  />
+                </label>
+                <label>
+                  Контакт
+                  <input
+                    type="text"
+                    required
+                    placeholder="Имя владельца"
+                    value={manualLeadForm.name}
+                    onChange={(event) => setManualLeadForm((current) => ({ ...current, name: event.target.value }))}
+                  />
+                </label>
+                <label>
+                  Телефон
+                  <input
+                    type="text"
+                    required
+                    placeholder="+373..."
+                    value={manualLeadForm.phone}
+                    onChange={(event) => setManualLeadForm((current) => ({ ...current, phone: event.target.value }))}
+                  />
+                </label>
+                <label>
+                  Email владельца
+                  <input
+                    type="email"
+                    required
+                    placeholder="owner@..."
+                    value={manualLeadForm.owner_email}
+                    onChange={(event) => setManualLeadForm((current) => ({ ...current, owner_email: event.target.value }))}
+                  />
+                </label>
+                <label>
+                  Ниша
+                  <select
+                    value={manualLeadForm.business_type}
+                    onChange={(event) => setManualLeadForm((current) => ({ ...current, business_type: event.target.value }))}
+                  >
+                    <option value="detailing">Детейлинг</option>
+                    <option value="car_wash">Автомойка</option>
+                    <option value="tire_service">Шиномонтаж</option>
+                    <option value="auto_service">Автосервис</option>
+                  </select>
+                </label>
+                <label>
+                  Пакет
+                  <select
+                    value={manualLeadForm.plan}
+                    onChange={(event) => setManualLeadForm((current) => ({ ...current, plan: event.target.value }))}
+                  >
+                    <option value="basic">Старт</option>
+                    <option value="solo">Pro</option>
+                    <option value="professional">Enterprise</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="platform-manual-lead-actions">
+                <span>После создания лид сразу попадёт в creator-воронку для компании и оплаты.</span>
+                <button type="submit" className="button button-primary" disabled={manualLeadSaving}>
+                  {manualLeadSaving ? "Создаём..." : "Добавить лид на быстрый запуск"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="surface-card platform-filter-toolbar">
+            <div className="page-header-actions">
+              <input
+                className="search-input"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Поиск по компании, владельцу, телефону, почте"
+              />
+              <select
+                className="search-input platform-filter-select"
+                value={demoStatusFilter}
+                onChange={(event) => setDemoStatusFilter(event.target.value)}
+              >
+                <option value="all">Все лиды</option>
+                <option value="new">Новые</option>
+                <option value="contacted">Связались</option>
+                <option value="qualified">Квалифицированы</option>
+                <option value="connected">Подключены</option>
+              </select>
+              <select
+                className="search-input platform-filter-select"
+                value={demoAudienceFilter}
+                onChange={(event) => setDemoAudienceFilter(event.target.value)}
+              >
+                <option value="real">Только реальные</option>
+                <option value="all">Все лиды</option>
+                <option value="qa">QA</option>
+              </select>
+            </div>
+          </section>
+
+          <div className="platform-funnel-grid">
+            {salesFunnel.map((item) => (
+              <article key={item.key} className="platform-funnel-card">
+                <span>{item.label}</span>
+                <strong>{item.count}</strong>
+              </article>
+            ))}
+          </div>
+
+          <div className="platform-sales-layout">
+            <section className="surface-card">
+              <div className="section-title">
+                <div>
+                  <span className="eyebrow">Активный лид</span>
+                  <h2>Текущая заявка в работе</h2>
+                </div>
+              </div>
+
+              {focusedLeadRequest ? (
+                <>
+                  <div className="platform-demo-priority-card">
+                    <span>Этап оплаты</span>
+                    <strong>{focusedLeadCommercialStage}</strong>
+                    <p>
+                      {focusedLeadCompany
+                        ? `${focusedLeadCompany.name} · ${formatBillingStatus(focusedLeadSubscription?.billing_status || "trial")}`
+                        : "Компания ещё не связана"}
+                    </p>
+                  </div>
+                  <PlatformDemoRequestCard
+                    request={focusedLeadRequest}
+                    companies={companies}
+                    subscriptionsByCompanyId={subscriptionsByCompanyId}
+                    subscriptionEvents={focusedLeadRequest.connected_company_id ? subscriptionEventsByCompanyId.get(focusedLeadRequest.connected_company_id) || [] : []}
+                    saving={demoRequestSavingId === focusedLeadRequest.id}
+                    onUpdateStatus={onUpdateDemoRequestStatus}
+                    onCreateCompanyFromRequest={onCreateCompanyFromDemoRequest}
+                    onRunPaidAction={(type, company, subscription, linkedRequest) =>
+                      type === "active"
+                        ? applyOverviewStatusAction("active", company, subscription, linkedRequest)
+                        : applyOverviewPaidAction(type, company, subscription, linkedRequest)
+                    }
+                    onCopyBillingPack={copyOverviewBillingPack}
+                    onCopyOwnerBillingPack={copyOverviewOwnerBillingPack}
+                    onFocusCompany={(companyId) => openCompanyById(companyId)}
+                    onOpenSubscriptionHistory={(companyId) => openSubscriptionByCompanyId(companyId)}
+                  />
+                </>
+              ) : (
+                <div className="empty-state">В очереди сейчас нет лидов для показа.</div>
+              )}
+            </section>
+
+            <aside className="platform-sales-sidebar">
+              <section className="surface-card">
+                <div className="section-title">
+                  <div>
+                    <span className="eyebrow">Лиды</span>
+                    <h2>Последние заявки</h2>
+                  </div>
+                </div>
+                <div className="platform-sales-feed">
+                  {filteredDemoRequests.slice(0, 8).map((request) => (
+                    <button
+                      key={`lead-${request.id}`}
+                      type="button"
+                      className={`platform-sales-feed-item ${focusedLeadRequest?.id === request.id ? "active" : ""}`}
+                      onClick={() => setFocusedLeadId(request.id)}
+                    >
+                      <strong>{request.company_name || request.name}</strong>
+                      <span>{formatDemoRequestStatus(request.status)} · {request.phone || "Без телефона"}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </aside>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+/*
             </div>
           </section>
 
@@ -6996,7 +12337,7 @@ function PlatformOverviewPage({
                     <strong>{firstRealOnboardingCandidate.nextStep}</strong>
                   </div>
                   <div>
-                    <span>Creator follow-up</span>
+                    <span>Следующий контакт</span>
                     <strong>
                       {firstRealOnboardingCandidate.followUpAt
                         ? `${formatDemoRequestFollowUpState(firstRealOnboardingCandidate.followUpState)} · ${formatDateTime(firstRealOnboardingCandidate.followUpAt)}`
@@ -7029,7 +12370,7 @@ function PlatformOverviewPage({
                   ) : null}
                   {firstRealOnboardingCandidate.linkedSubscription?.trial_ends_at ? (
                     <div>
-                      <span>Free month / trial до</span>
+                      <span>Бесплатный месяц / триал до</span>
                       <strong>{formatDateTime(firstRealOnboardingCandidate.linkedSubscription.trial_ends_at)}</strong>
                     </div>
                   ) : null}
@@ -7037,7 +12378,7 @@ function PlatformOverviewPage({
 
                 {firstRealOnboardingCandidate.creatorNote ? (
                   <div className="platform-priority-hero-next">
-                    <strong>Заметка creator</strong>
+                    <strong>Заметка создателя</strong>
                     <span>{firstRealOnboardingCandidate.creatorNote}</span>
                   </div>
                 ) : null}
@@ -7045,7 +12386,7 @@ function PlatformOverviewPage({
                 {firstRealOnboardingLaunchRecord ? (
                   <>
                     <div className="platform-priority-hero-next">
-                      <strong>Что закрываем после handoff</strong>
+                      <strong>Что закрываем после передачи</strong>
                       <span>{firstRealOnboardingLaunchRecord.nextStep}</span>
                     </div>
 
@@ -7073,10 +12414,10 @@ function PlatformOverviewPage({
                       type="button"
                       className="button button-primary"
                       disabled={demoRequestSavingId === firstRealOnboardingCandidate.request.id}
-                      onClick={() => createCompanyFromDemoRequest(firstRealOnboardingCandidate.request.id)}
+                      onClick={() => handleCreateCompanyFromDemoRequest(firstRealOnboardingCandidate.request.id, { companyMode: "handoff" })}
                     >
                       {String(candidateCommerce.billing || "").toLowerCase() === "free_month"
-                        ? "Быстрый free month"
+                        ? "Быстрый бесплатный месяц"
                         : "Создать компанию"}
                     </button>
                   ) : null}
@@ -7085,7 +12426,7 @@ function PlatformOverviewPage({
                     className="button button-outline"
                     onClick={() => openDemoRequestById(firstRealOnboardingCandidate.request.id, firstRealOnboardingCandidate.request.status || "all")}
                   >
-                    Открыть handoff
+                    Открыть передачу
                   </button>
                   <button
                     type="button"
@@ -7117,11 +12458,7 @@ function PlatformOverviewPage({
                     <button
                       type="button"
                       className="button button-outline"
-                      onClick={() => {
-                        setActiveView("companies");
-                        setCompanyMode("handoff");
-                        setFocusedCompanyId(firstRealOnboardingCandidate.linkedCompany.id);
-                      }}
+                      onClick={() => openCompanyById(firstRealOnboardingCandidate.linkedCompany.id, { companyMode: "handoff" })}
                     >
                       Открыть компанию
                     </button>
@@ -7177,7 +12514,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Manual
+                      Подготовить оплату
                     </button>
                   ) : null}
                   {firstRealOnboardingLaunchRecord ? (
@@ -7194,7 +12531,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Sent
+                      Счёт отправлен
                     </button>
                   ) : null}
                   {firstRealOnboardingLaunchRecord ? (
@@ -7211,7 +12548,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Paid
+                      Оплата подтверждена
                     </button>
                   ) : null}
                   {firstRealOnboardingLaunchRecord ? (
@@ -7227,7 +12564,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Pack
+                      Пакет для оператора
                     </button>
                   ) : null}
                   {firstRealOnboardingLaunchRecord ? (
@@ -7243,7 +12580,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Owner msg
+                      Сообщение владельцу
                     </button>
                   ) : null}
                 </div>
@@ -7264,7 +12601,7 @@ function PlatformOverviewPage({
             <form className="platform-manual-lead-card" onSubmit={handleCreateManualLead}>
               <div className="platform-manual-lead-head">
                 <div>
-                  <span className="eyebrow">Manual owner lead</span>
+                  <span className="eyebrow">Ручной лид владельца</span>
                   <h3>Добавить реальный лид вручную</h3>
                 </div>
                 <p>Для первого платного онбординга, когда owner пришёл не через витрину, а из звонка, встречи или личного контакта.</p>
@@ -7329,7 +12666,7 @@ function PlatformOverviewPage({
                     value={manualLeadForm.plan}
                     onChange={(event) => setManualLeadForm((current) => ({ ...current, plan: event.target.value }))}
                   >
-                    <option value="basic">Basic</option>
+                    <option value="basic">Старт</option>
                     <option value="solo">Solo</option>
                     <option value="professional">Professional</option>
                   </select>
@@ -7568,7 +12905,7 @@ function PlatformOverviewPage({
                             type="button"
                             className="button button-primary"
                             disabled={demoRequestSavingId === item.request.id}
-                            onClick={() => createCompanyFromDemoRequest(item.request.id)}
+                            onClick={() => handleCreateCompanyFromDemoRequest(item.request.id, { companyMode: item.requiresAction ? "paid" : "launch" })}
                             >
                               {String(queueCommerce.billing || "").toLowerCase() === "free_month"
                                 ? "Быстрый free month"
@@ -7592,7 +12929,7 @@ function PlatformOverviewPage({
                             disabled={subscriptionSavingId === item.company.id}
                             onClick={() => applyOverviewStatusAction("active", item.company, item.subscription, item.request)}
                           >
-                            Active
+                            Активировать
                           </button>
                         ) : null}
                         {item.company && primaryPaidAction && item.requiresAction ? (
@@ -7617,7 +12954,7 @@ function PlatformOverviewPage({
                             disabled={subscriptionSavingId === item.company.id}
                             onClick={() => applyOverviewPaidAction("prepare_manual", item.company, item.subscription, item.request)}
                           >
-                            Manual
+                            Подготовить оплату
                           </button>
                         ) : null}
                         {item.company ? (
@@ -7627,7 +12964,7 @@ function PlatformOverviewPage({
                             disabled={subscriptionSavingId === item.company.id}
                             onClick={() => applyOverviewPaidAction("invoice_sent", item.company, item.subscription, item.request)}
                           >
-                            Sent
+                            Счёт отправлен
                           </button>
                         ) : null}
                         {item.company ? (
@@ -7637,7 +12974,7 @@ function PlatformOverviewPage({
                             disabled={subscriptionSavingId === item.company.id}
                             onClick={() => applyOverviewPaidAction("confirm_paid", item.company, item.subscription, item.request)}
                           >
-                            Paid
+                            Оплата подтверждена
                           </button>
                         ) : null}
                         <button
@@ -7651,11 +12988,7 @@ function PlatformOverviewPage({
                           <button
                             type="button"
                             className="button button-outline"
-                            onClick={() => {
-                              setActiveView("companies");
-                              setCompanyMode(item.requiresAction ? "paid" : "launch");
-                              setFocusedCompanyId(item.company.id);
-                            }}
+                            onClick={() => openCompanyById(item.company.id, { companyMode: item.requiresAction ? "paid" : "launch" })}
                           >
                             Компания
                           </button>
@@ -7866,7 +13199,7 @@ function PlatformOverviewPage({
           <section className="surface-card">
             <div className="section-title">
               <div>
-                <span className="eyebrow">Manual queue</span>
+                <span className="eyebrow">Ручная очередь</span>
                 <h2>Единая очередь создателя</h2>
               </div>
               <div className="section-title-aux">
@@ -7904,10 +13237,7 @@ function PlatformOverviewPage({
                       ))}
                     </div>
                     <div className="platform-control-queue-foot">
-                      <button type="button" className="button button-outline" onClick={() => {
-                        setActiveView("companies");
-                        setFocusedCompanyId(company.id);
-                      }}>
+                      <button type="button" className="button button-outline" onClick={() => openCompanyById(company.id)}>
                         Открыть компанию
                       </button>
                     </div>
@@ -8004,10 +13334,7 @@ function PlatformOverviewPage({
                           : `Осталось ${item.seatsLeft} место`}
                       </span>
                     </div>
-                    <button type="button" className="button button-outline" onClick={() => {
-                      setActiveView("companies");
-                      setFocusedCompanyId(item.company.id);
-                    }}>
+                    <button type="button" className="button button-outline" onClick={() => openCompanyById(item.company.id)}>
                       Открыть компанию
                     </button>
                   </article>
@@ -8040,10 +13367,10 @@ function PlatformOverviewPage({
                 Сегодня
               </button>
               <button type="button" className={`tab-button ${invoiceFilter === "invoice_sent" ? "active" : ""}`} onClick={() => setInvoiceFilter("invoice_sent")}>
-                Invoice sent
+                Счёт отправлен
               </button>
               <button type="button" className={`tab-button ${invoiceFilter === "manual_prepared" ? "active" : ""}`} onClick={() => setInvoiceFilter("manual_prepared")}>
-                Manual prepared
+                Оплата подготовлена
               </button>
               <button type="button" className={`tab-button ${invoiceFilter === "follow_up" ? "active" : ""}`} onClick={() => setInvoiceFilter("follow_up")}>
                 Follow-up
@@ -8121,7 +13448,7 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Manual
+                        Подготовить оплату
                       </button>
                       <button
                         type="button"
@@ -8136,7 +13463,7 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Sent
+                        Счёт отправлен
                       </button>
                       <button
                         type="button"
@@ -8151,7 +13478,7 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Paid
+                        Оплата подтверждена
                       </button>
                       <button
                         type="button"
@@ -8194,7 +13521,7 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Owner msg
+                        Сообщение владельцу
                       </button>
                       {latestDemoRequestByCompanyId.get(item.company.id) ? (
                         <button
@@ -8276,18 +13603,11 @@ function PlatformOverviewPage({
                       <button
                         type="button"
                         className="button button-outline"
-                        onClick={() => {
-                          setActiveView("companies");
-                          setCompanyMode("paid");
-                          setFocusedCompanyId(item.company.id);
-                        }}
+                        onClick={() => openCompanyById(item.company.id, { companyMode: "paid" })}
                       >
-                        Paid close
+                        Закрытие оплаты
                       </button>
-                      <button type="button" className="button button-outline" onClick={() => {
-                        setActiveView("companies");
-                        setFocusedCompanyId(item.company.id);
-                      }}>
+                      <button type="button" className="button button-outline" onClick={() => openCompanyById(item.company.id)}>
                         Открыть компанию
                       </button>
                     </div>
@@ -8331,10 +13651,7 @@ function PlatformOverviewPage({
                     </div>
                     <div className="platform-action-foot">
                       <span>{company.owner_email || company.contact_email || "Контакт не указан"}</span>
-                      <button type="button" className="button button-outline" onClick={() => {
-                        setActiveView("companies");
-                        setFocusedCompanyId(company.id);
-                      }}>
+                      <button type="button" className="button button-outline" onClick={() => openCompanyById(company.id)}>
                         Открыть компанию
                       </button>
                     </div>
@@ -8409,11 +13726,7 @@ function PlatformOverviewPage({
                     </div>
                     <div className="platform-qa-foot">
                       <span>{company.owner_email || company.contact_email || "Без контакта"}</span>
-                      <button type="button" className="button button-outline" onClick={() => {
-                        setActiveView("companies");
-                        setCompanyMode("qa");
-                        setFocusedCompanyId(company.id);
-                      }}>
+                      <button type="button" className="button button-outline" onClick={() => openCompanyById(company.id, { companyMode: "qa" })}>
                         Открыть компанию
                       </button>
                     </div>
@@ -8484,13 +13797,13 @@ function PlatformOverviewPage({
                         {formatCompanyStatus(firstRealPaidLaunchCandidate.company.status)}
                       </span>
                       <span className={`platform-status-chip status-${firstRealPaidLaunchCandidate.readiness === "almost_ready" ? "paused" : "archived"}`}>
-                        {firstRealPaidLaunchCandidate.readiness === "almost_ready" ? "Почти ready" : "Есть блокеры"}
+                        {firstRealPaidLaunchCandidate.readiness === "almost_ready" ? "Почти готова" : "Есть блокеры"}
                       </span>
                       <span className={`platform-commercial-stage tone-${getCommercialCloseStageTone(firstRealPaidLaunchCandidate.commercialStage)}`}>
                         {formatCommercialCloseStage(firstRealPaidLaunchCandidate.commercialStage)}
                       </span>
                       {firstRealPaidLaunchCandidate.readyPackEligible ? (
-                        <span className="platform-status-chip lane-ready">Ready pack</span>
+                        <span className="platform-status-chip lane-ready">Довести до запуска</span>
                       ) : null}
                     </div>
                   </div>
@@ -8578,7 +13891,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Manual
+                      Подготовить оплату
                     </button>
                     <button
                       type="button"
@@ -8593,7 +13906,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Sent
+                      Счёт отправлен
                     </button>
                     <button
                       type="button"
@@ -8608,7 +13921,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Paid
+                      Оплата подтверждена
                     </button>
                     <button
                       type="button"
@@ -8636,7 +13949,7 @@ function PlatformOverviewPage({
                         )
                       }
                     >
-                      Owner msg
+                      Сообщение владельцу
                     </button>
                     {firstRealPaidLaunchCandidate.readyPackEligible ? (
                       <button
@@ -8654,17 +13967,13 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Ready pack
+                        Довести до запуска
                       </button>
                     ) : null}
                     <button
                       type="button"
                       className="button button-outline"
-                      onClick={() => {
-                        setActiveView("companies");
-                        setCompanyMode("launch");
-                        setFocusedCompanyId(firstRealPaidLaunchCandidate.company.id);
-                      }}
+                      onClick={() => openCompanyById(firstRealPaidLaunchCandidate.company.id, { companyMode: "launch" })}
                     >
                       Открыть компанию
                     </button>
@@ -8740,12 +14049,12 @@ function PlatformOverviewPage({
                 <p>Компании, которые уже можно закрывать через `manual billing` без лишнего ожидания.</p>
               </article>
               <article className="platform-launch-summary-card">
-                <span>Manual prepared</span>
+                <span>Оплата подготовлена</span>
                 <strong>{paidOnboardingSummary.manualPrepared}</strong>
                 <p>Сумма и контур уже собраны, следующий шаг для creator: отправить счёт владельцу.</p>
               </article>
               <article className="platform-launch-summary-card">
-                <span>Invoice sent</span>
+                <span>Счёт отправлен</span>
                 <strong>{paidOnboardingSummary.invoiceSent}</strong>
                 <p>Счёт уже ушёл, теперь не теряем компанию и доводим до `payment confirmed`.</p>
               </article>
@@ -8781,7 +14090,7 @@ function PlatformOverviewPage({
                         <div className="platform-launch-head-chips">
                           <span className={`platform-status-chip status-${item.company.status}`}>{formatCompanyStatus(item.company.status)}</span>
                           <span className={`platform-status-chip status-${item.readiness === "almost_ready" ? "paused" : "archived"}`}>
-                            {item.readiness === "almost_ready" ? "Почти ready" : "Есть блокеры"}
+                            {item.readiness === "almost_ready" ? "Почти готова" : "Есть блокеры"}
                           </span>
                           <span className={`platform-commercial-stage tone-${getCommercialCloseStageTone(item.commercialStage)}`}>
                             {formatCommercialCloseStage(item.commercialStage)}
@@ -8845,7 +14154,7 @@ function PlatformOverviewPage({
                             disabled={subscriptionSavingId === item.company.id}
                             onClick={() => applyOverviewStatusAction("active", item.company, item.subscription, linkedDemoRequest)}
                           >
-                            Active
+                            Активировать
                           </button>
                         ) : null}
                         {hasSubscriptionMissing ? (
@@ -8865,7 +14174,7 @@ function PlatformOverviewPage({
                             disabled={starterAccessCreatingId === item.company.id}
                             onClick={() => onCreatePlatformStarterBundle?.(item.company.id)}
                           >
-                            Starter bundle
+                            Выдать доступы
                           </button>
                         ) : null}
                         <button
@@ -8874,7 +14183,7 @@ function PlatformOverviewPage({
                           disabled={subscriptionSavingId === item.company.id}
                           onClick={() => applyOverviewPaidAction("prepare_manual", item.company, item.subscription, linkedDemoRequest)}
                         >
-                          Manual
+                          Подготовить оплату
                         </button>
                         <button
                           type="button"
@@ -8882,7 +14191,7 @@ function PlatformOverviewPage({
                           disabled={subscriptionSavingId === item.company.id}
                           onClick={() => applyOverviewPaidAction("invoice_sent", item.company, item.subscription, linkedDemoRequest)}
                         >
-                          Sent
+                          Счёт отправлен
                         </button>
                         <button
                           type="button"
@@ -8890,7 +14199,7 @@ function PlatformOverviewPage({
                           disabled={subscriptionSavingId === item.company.id}
                           onClick={() => applyOverviewPaidAction("confirm_paid", item.company, item.subscription, linkedDemoRequest)}
                         >
-                          Paid
+                          Оплата подтверждена
                         </button>
                         <button
                           type="button"
@@ -8912,7 +14221,7 @@ function PlatformOverviewPage({
                               )
                             }
                           >
-                            Full manual
+                            Запустить и перевести на оплату
                           </button>
                         ) : null}
                         {item.readyPackEligible ? (
@@ -8927,7 +14236,7 @@ function PlatformOverviewPage({
                               )
                             }
                           >
-                            Ready pack
+                            Довести до запуска
                           </button>
                         ) : null}
                         <button
@@ -8941,11 +14250,7 @@ function PlatformOverviewPage({
                         <button
                           type="button"
                           className="button button-outline"
-                          onClick={() => {
-                            setActiveView("companies");
-                            setCompanyMode("launch");
-                            setFocusedCompanyId(item.company.id);
-                          }}
+                          onClick={() => openCompanyById(item.company.id, { companyMode: "launch" })}
                         >
                           Открыть компанию
                         </button>
@@ -8999,7 +14304,7 @@ function PlatformOverviewPage({
                                   disabled={subscriptionSavingId === item.company.id}
                                   onClick={() => applyOverviewStatusAction("active", item.company, item.subscription, linkedDemoRequest)}
                                 >
-                                  Active
+                                  Активировать
                                 </button>
                               ) : null}
                               {queue.key === "members" ? (
@@ -9009,7 +14314,7 @@ function PlatformOverviewPage({
                                   disabled={starterAccessCreatingId === item.company.id}
                                   onClick={() => onCreatePlatformStarterBundle?.(item.company.id)}
                                 >
-                                  Starter bundle
+                                  Выдать доступы
                                 </button>
                               ) : null}
                               {queue.key === "services" || queue.key === "billing_only" ? (
@@ -9024,17 +14329,13 @@ function PlatformOverviewPage({
                                     )
                                   }
                                 >
-                                  Ready pack
+                                  Довести до запуска
                                 </button>
                               ) : null}
                               <button
                                 type="button"
                                 className="button button-outline"
-                                onClick={() => {
-                                  setActiveView("companies");
-                                  setCompanyMode("launch");
-                                  setFocusedCompanyId(item.company.id);
-                                }}
+                                onClick={() => openCompanyById(item.company.id, { companyMode: "launch" })}
                               >
                                 Открыть
                               </button>
@@ -9098,7 +14399,7 @@ function PlatformOverviewPage({
                                   disabled={subscriptionSavingId === item.company.id}
                                   onClick={() => applyOverviewPaidAction("prepare_manual", item.company, item.subscription, linkedDemoRequest)}
                                 >
-                                  Manual
+                                  Подготовить оплату
                                 </button>
                               ) : null}
                               {queue.key === "manual_prepared" ? (
@@ -9108,7 +14409,7 @@ function PlatformOverviewPage({
                                   disabled={subscriptionSavingId === item.company.id}
                                   onClick={() => applyOverviewPaidAction("invoice_sent", item.company, item.subscription, linkedDemoRequest)}
                                 >
-                                  Sent
+                                  Счёт отправлен
                                 </button>
                               ) : null}
                               {queue.key === "invoice_sent" ? (
@@ -9118,7 +14419,7 @@ function PlatformOverviewPage({
                                   disabled={subscriptionSavingId === item.company.id}
                                   onClick={() => applyOverviewPaidAction("confirm_paid", item.company, item.subscription, linkedDemoRequest)}
                                 >
-                                  Paid
+                                  Оплата подтверждена
                                 </button>
                               ) : null}
                               {queue.key === "payment_paused" ? (
@@ -9128,7 +14429,7 @@ function PlatformOverviewPage({
                                   disabled={subscriptionSavingId === item.company.id}
                                   onClick={() => applyOverviewPaidAction("prepare_manual", item.company, item.subscription, linkedDemoRequest)}
                                 >
-                                  Manual
+                                  Подготовить оплату
                                 </button>
                               ) : null}
                               <button
@@ -9143,11 +14444,7 @@ function PlatformOverviewPage({
                               <button
                                 type="button"
                                 className="button button-outline"
-                                onClick={() => {
-                                  setActiveView("companies");
-                                  setCompanyMode("paid");
-                                  setFocusedCompanyId(item.company.id);
-                                }}
+                                onClick={() => openCompanyById(item.company.id, { companyMode: "paid" })}
                               >
                                 Открыть
                               </button>
@@ -9167,7 +14464,7 @@ function PlatformOverviewPage({
           <section className="surface-card">
             <div className="section-title">
               <div>
-                <span className="eyebrow">Paid onboarding</span>
+                <span className="eyebrow">Выход на оплату</span>
                 <h2>Кого уже можно переводить в реальные оплаты</h2>
               </div>
               <div className="section-title-aux">
@@ -9195,7 +14492,7 @@ function PlatformOverviewPage({
                 <span>Billing-сигналы</span>
                 <strong>{paidOnboardingSummary.manual + paidOnboardingSummary.trial + paidOnboardingSummary.pastDue}</strong>
                 <p>
-                  Manual: {paidOnboardingSummary.manual} · Trial: {paidOnboardingSummary.trial} · Past due: {paidOnboardingSummary.pastDue}
+                  Подготовка оплаты: {paidOnboardingSummary.manual} · Триал: {paidOnboardingSummary.trial} · Просрочка: {paidOnboardingSummary.pastDue}
                 </p>
               </article>
             </div>
@@ -9257,7 +14554,7 @@ function PlatformOverviewPage({
                             )
                           }
                         >
-                          Manual
+                          Подготовить оплату
                         </button>
                         <button
                           type="button"
@@ -9272,7 +14569,7 @@ function PlatformOverviewPage({
                             )
                           }
                         >
-                          Sent
+                          Счёт отправлен
                         </button>
                         <button
                           type="button"
@@ -9287,7 +14584,7 @@ function PlatformOverviewPage({
                             )
                           }
                         >
-                          Paid
+                          Оплата подтверждена
                         </button>
                         <button
                           type="button"
@@ -9319,7 +14616,7 @@ function PlatformOverviewPage({
                               )
                             }
                           >
-                            Ready pack
+                            Довести до запуска
                           </button>
                         ) : null}
                         <button
@@ -9337,16 +14634,12 @@ function PlatformOverviewPage({
                             )
                           }
                         >
-                          Full manual
+                          Запустить и перевести на оплату
                         </button>
                         <button
                           type="button"
                           className="button button-outline"
-                          onClick={() => {
-                            setActiveView("companies");
-                            setCompanyMode("launch");
-                            setFocusedCompanyId(company.id);
-                          }}
+                          onClick={() => openCompanyById(company.id, { companyMode: "launch" })}
                         >
                           Открыть компанию
                         </button>
@@ -9452,7 +14745,7 @@ function PlatformOverviewPage({
                               )
                             }
                           >
-                            Full manual
+                            Запустить и перевести на оплату
                           </button>
                         ) : null}
                         {["owner", "team", "services", "billing", "activation"].includes(lane.key) ? (
@@ -9471,17 +14764,13 @@ function PlatformOverviewPage({
                               )
                             }
                           >
-                            Ready pack
+                            Довести до запуска
                           </button>
                         ) : null}
                         <button
                           type="button"
                           className="button button-outline"
-                          onClick={() => {
-                            setActiveView("companies");
-                            setCompanyMode("launch");
-                            setFocusedCompanyId(company.id);
-                          }}
+                          onClick={() => openCompanyById(company.id, { companyMode: "launch" })}
                         >
                           Открыть компанию
                         </button>
@@ -9566,10 +14855,7 @@ function PlatformOverviewPage({
                     </div>
                     <div className="platform-renewal-meta">
                       <b>{item.date ? formatDate(item.date) : "—"}</b>
-                      <button type="button" className="button button-ghost" onClick={() => {
-                        setActiveView("companies");
-                        setFocusedCompanyId(item.company.id);
-                      }}>
+                      <button type="button" className="button button-ghost" onClick={() => openCompanyById(item.company.id)}>
                         Открыть
                       </button>
                     </div>
@@ -9733,7 +15019,7 @@ function PlatformOverviewPage({
                   className={`tab-button ${launchFilter === "services_activation" ? "active" : ""}`}
                   onClick={() => setLaunchFilter("services_activation")}
                 >
-                  Services / Active
+                  Услуги / активные
                 </button>
                 <button type="button" className={`tab-button ${launchFilter === "billing" ? "active" : ""}`} onClick={() => setLaunchFilter("billing")}>
                   Billing
@@ -9760,7 +15046,7 @@ function PlatformOverviewPage({
                   Все
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "almost_ready" ? "active" : ""}`} onClick={() => setPaidFilter("almost_ready")}>
-                  Почти ready
+                  Почти готова
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "billing_only" ? "active" : ""}`} onClick={() => setPaidFilter("billing_only")}>
                   Только billing
@@ -9769,16 +15055,16 @@ function PlatformOverviewPage({
                   Не начато
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "manual_prepared" ? "active" : ""}`} onClick={() => setPaidFilter("manual_prepared")}>
-                  Manual ready
+                  Оплата подготовлена
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "invoice_sent" ? "active" : ""}`} onClick={() => setPaidFilter("invoice_sent")}>
-                  Invoice sent
+                  Счёт отправлен
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "payment_paused" ? "active" : ""}`} onClick={() => setPaidFilter("payment_paused")}>
                   Пауза
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "ready_pack" ? "active" : ""}`} onClick={() => setPaidFilter("ready_pack")}>
-                  Ready pack
+                  Довести до запуска
                 </button>
                 <button type="button" className={`tab-button ${paidFilter === "blocked" ? "active" : ""}`} onClick={() => setPaidFilter("blocked")}>
                   Blocked
@@ -9856,7 +15142,7 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Manual
+                        Подготовить оплату
                       </button>
                       <button
                         type="button"
@@ -9871,7 +15157,7 @@ function PlatformOverviewPage({
                           )
                         }
                       >
-                        Sent
+                        Счёт отправлен
                       </button>
                       <button
                         type="button"
@@ -9903,7 +15189,7 @@ function PlatformOverviewPage({
                             )
                           }
                         >
-                          Ready pack
+                          Довести до запуска
                         </button>
                       ) : null}
                     </div>
@@ -9929,7 +15215,7 @@ function PlatformOverviewPage({
                   Paused
                 </button>
                 <button type="button" className={`tab-button ${billingFilter === "manual" ? "active" : ""}`} onClick={() => setBillingFilter("manual")}>
-                  Manual
+                  Подготовить оплату
                 </button>
                 <button type="button" className={`tab-button ${billingFilter === "renewal" ? "active" : ""}`} onClick={() => setBillingFilter("renewal")}>
                   Renewal
@@ -9989,6 +15275,34 @@ function PlatformOverviewPage({
             ))}
           </div>
 
+          {companiesQuickPickRows.length ? (
+            <div className="platform-company-switcher">
+              <div className="platform-company-switcher-copy">
+                <span className="eyebrow">Быстрый выбор</span>
+                <strong>Переключение между компаниями без длинного скролла</strong>
+              </div>
+              <div className="platform-company-switcher-list">
+                {companiesQuickPickRows.map((company) => {
+                  const subscription = subscriptionsByCompanyId.get(company.id) || null;
+                  const isActive = focusedCompany?.id === company.id;
+                  return (
+                    <button
+                      key={`${company.id}-switcher`}
+                      type="button"
+                      className={`platform-company-switcher-chip ${isActive ? "active" : ""}`}
+                      onClick={() => openCompanyById(company.id)}
+                    >
+                      <strong>{company.name}</strong>
+                      <span>
+                        {formatCompanyStatus(company.status)} · {formatBillingStatus(subscription?.billing_status || "trial")}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {focusedCompany ? (
             <PlatformCompanyPreview
               company={focusedCompany}
@@ -10000,185 +15314,67 @@ function PlatformOverviewPage({
             />
           ) : null}
 
-          <div className="platform-company-list">
-            {companiesPanelRows.map((company) => {
+          {companiesOverflowRows.length ? (
+            <div className="platform-company-list">
+              {companiesOverflowRows.map((company) => {
               const subscription = subscriptionsByCompanyId.get(company.id) || null;
-              const linkedDemoRequest = latestDemoRequestByCompanyId.get(company.id) || null;
-              const handoffActivation = linkedDemoRequest
-                ? getDemoRequestActivationState(linkedDemoRequest, companiesById, subscriptionsByCompanyId)
-                : null;
               const planCode = subscription?.plan_code || company.plan_code || "starter";
-              const seatLimit = planSeatLimits[planCode];
-              const activeMembersCount = Number(company.active_members_count || 0);
-              const trialDaysLeft = getDaysUntil(subscription?.trial_ends_at);
-              const renewDaysLeft = getDaysUntil(subscription?.renews_at);
-              const reasons = [];
               const qaRecord = multiCompanyQaRows.find((item) => item.company.id === company.id) || null;
-              const launchRecord = paidOnboardingRows.find((item) => item.company.id === company.id) || null;
               const launchLane = launchPipelineRows.find((item) => item.company.id === company.id)?.lane || null;
               const controlState = creatorControlRows.find((item) => item.company.id === company.id)?.control || null;
-              const hasCompanyInactive = launchRecord?.blockers?.some((blocker) => blocker.sourceKey === "company_status");
-              const hasTeamMissing = launchRecord?.blockers?.some((blocker) => blocker.sourceKey === "members");
-              const billingOnly = Boolean(launchRecord) && launchRecord.blockers.length === 1 && launchRecord.blockers[0]?.sourceKey === "billing";
-              const showReadyPack = Boolean(launchRecord) && (launchRecord.readyPackEligible || launchRecord.goLive.readiness === "almost_ready");
-              const paidOrder = paidOrderByCompanyId.get(company.id) || null;
-              const primaryPaidAction = companyMode === "paid" && launchRecord ? getPrimaryPaidActionConfig(launchRecord) : null;
-
-              if (subscription?.billing_status === "past_due") reasons.push("Просрочка");
-              if (subscription?.billing_status === "paused") reasons.push("Пауза");
-              if (subscription?.billing_status === "trial" && trialDaysLeft != null && trialDaysLeft <= 7) reasons.push("Триал");
-              if (subscription?.billing_status === "active" && renewDaysLeft != null && renewDaysLeft <= 14) reasons.push("Renewal");
-              if (seatLimit != null && activeMembersCount >= seatLimit) reasons.push("Лимит");
-              if (!company.owner_email) reasons.push("Контакт");
-              if (linkedDemoRequest) reasons.push("Handoff");
-              if (handoffActivation?.stage === "no_subscription") reasons.push("Нет подписки");
-              if (handoffActivation?.stage === "plan_mismatch") reasons.push("Тариф мимо");
-              if (handoffActivation?.stage === "company_inactive") reasons.push("Не активна");
-              if (qaRecord?.severity === "critical") reasons.push("QA critical");
-              if (launchLane) reasons.push(launchLane.title);
-              if (launchRecord?.paidReady) reasons.push("Ready to pay");
-              if (launchRecord && !launchRecord.paidReady && launchRecord.goLive.readiness === "almost_ready") reasons.push("Почти ready");
-
-              if (focusedCompany?.id === company.id) {
-                return null;
-              }
+              const companyQaChip = controlState?.bucket === "qa"
+                ? { label: controlState.title, tone: "control-qa" }
+                : qaRecord?.severity === "critical"
+                ? { label: "QA critical", tone: "lane-billing" }
+                : qaRecord?.issues.length
+                ? { label: "QA warning", tone: "lane-owner" }
+                : launchLane
+                ? { label: launchLane.title, tone: `lane-${launchLane.accent}` }
+                : { label: "Стабильна", tone: "lane-steady" };
+              const companyStateChip =
+                company.owner_name || company.owner_email
+                  ? { label: formatCompanyStatus(company.status), tone: `status-${company.status}` }
+                  : { label: "Ждёт owner", tone: "lane-owner" };
+              const contactHref = company.owner_email
+                ? `mailto:${company.owner_email}`
+                : company.contact_email
+                ? `mailto:${company.contact_email}`
+                : company.contact_phone
+                ? `tel:${company.contact_phone.replace(/\s+/g, "")}`
+                : null;
 
               return (
-                <article key={company.id} className={`platform-company-list-row status-${company.status} ${focusedCompany?.id === company.id ? "active" : ""}`}>
+                <article id={`platform-company-row-${company.id}`} key={company.id} className={`platform-company-list-row compact status-${company.status}`}>
                   <div className="platform-company-list-main">
                     <div className="platform-company-list-title">
-                      {companyMode === "paid" && paidOrder ? <span className="platform-company-priority-badge">#{paidOrder}</span> : null}
                       <strong>{company.name}</strong>
-                      {company.is_demo ? <span className="platform-status-chip status-demo">Demo</span> : <span className="platform-status-chip status-live">Live</span>}
-                      <span className={`platform-status-chip status-${company.status}`}>{formatCompanyStatus(company.status)}</span>
-                      {controlState ? <span className={`platform-status-chip control-${controlState.bucket}`}>{controlState.title}</span> : null}
-                      {launchLane ? <span className={`platform-status-chip lane-${launchLane.accent}`}>{launchLane.title}</span> : null}
-                      {qaRecord?.issues.length ? (
-                        <span className={`platform-status-chip ${qaRecord.severity === "critical" ? "lane-billing" : "lane-owner"}`}>
-                          {qaRecord.severity === "critical" ? "QA critical" : "QA warning"}
-                        </span>
-                      ) : null}
-                      {handoffActivation ? (
-                        <span className={`platform-status-chip activation-stage-chip stage-${handoffActivation.stage}`}>
-                          {formatActivationStage(handoffActivation.stage)}
-                        </span>
-                      ) : null}
+                      <span className={`platform-status-chip ${companyQaChip.tone}`}>{companyQaChip.label}</span>
+                      <span className={`platform-status-chip ${companyStateChip.tone}`}>{companyStateChip.label}</span>
                     </div>
-                    <span>
-                      {businessTypeLabels[company.business_type] || "Автосервис"} · {planLabels[planCode] || planCode} ·{" "}
+                    <span className="platform-company-list-inline-meta">
+                      {businessTypeLabels[company.business_type] || "Автосервис"} · {planLabels[planCode] || planCode || "Старт"} ·{" "}
                       {formatBillingStatus(subscription?.billing_status || "trial")}
                     </span>
-                    {controlState ? <span className="platform-company-control-note">Следующий шаг: {controlState.nextStep}</span> : null}
-                    {launchLane ? <span className="platform-company-control-note">Launch: {launchLane.note}</span> : null}
-                    {companyMode === "paid" && launchRecord ? <span className="platform-company-control-note">Paid close: {launchRecord.nextStep}</span> : null}
-                    {qaRecord?.issues.length ? <span className="platform-company-control-note">QA: {qaRecord.issues[0]}</span> : null}
-                    {linkedDemoRequest ? (
-                      <span className="platform-company-handoff-note">
-                        Витрина: {formatStorefrontPlanLabel(getDemoRequestCommerceSnapshot(linkedDemoRequest).plan)} ·{" "}
-                        {formatDemoBillingPeriod(getDemoRequestCommerceSnapshot(linkedDemoRequest).billing)}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="platform-company-list-meta">
-                    <span>{activeMembersCount} сотрудников</span>
-                    <span>{company.clients_count || 0} клиентов</span>
-                    <span>{company.open_leads_count || 0} открытых заявок</span>
-                    <span>{company.owner_email || company.contact_email || "Без контакта"}</span>
-                  </div>
-                  {companyMode === "paid" && launchRecord ? (
-                    <div className="platform-company-list-signals platform-company-list-paid-signals">
-                      <span>Очередь #{paidOrderByCompanyId.get(company.id) || "—"}</span>
-                      <span className={`platform-commercial-stage tone-${getCommercialCloseStageTone(launchRecord.commercialStage)}`}>
-                        {formatCommercialCloseStage(launchRecord.commercialStage)}
-                      </span>
-                      <span className={`platform-status-chip status-${launchRecord.goLive.readiness === "almost_ready" ? "paused" : launchRecord.goLive.readiness === "blocked" ? "archived" : "active"}`}>
-                        {launchRecord.goLive.readiness === "almost_ready" ? "Почти ready" : launchRecord.goLive.readiness === "blocked" ? "Blocked" : "Ready"}
-                      </span>
-                    </div>
-                  ) : null}
-                  <div className="platform-company-list-signals">
-                    {reasons.length ? reasons.map((reason) => <span key={reason}>{reason}</span>) : <span>OK</span>}
                   </div>
                   <div className="platform-company-list-actions">
-                    {companyMode === "paid" && launchRecord ? (
-                      <>
-                        {primaryPaidAction ? (
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            disabled={
-                              subscriptionSavingId === company.id ||
-                              launchBundleSavingId === company.id ||
-                              starterAccessCreatingId === company.id ||
-                              companyPackApplyingId === company.id
-                            }
-                            onClick={() => executePrimaryPaidAction(primaryPaidAction.key, launchRecord, linkedDemoRequest)}
-                          >
-                            {primaryPaidAction.label}
-                          </button>
-                        ) : null}
-                        {hasCompanyInactive ? (
-                          <button
-                            type="button"
-                            className="button button-outline"
-                            disabled={subscriptionSavingId === company.id}
-                            onClick={() => applyOverviewStatusAction("active", company, subscription, linkedDemoRequest)}
-                          >
-                            Active
-                          </button>
-                        ) : null}
-                        {hasTeamMissing ? (
-                          <button
-                            type="button"
-                            className="button button-outline"
-                            disabled={starterAccessCreatingId === company.id}
-                            onClick={() => onCreatePlatformStarterBundle?.(company.id)}
-                          >
-                            Starter
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="button button-outline"
-                          disabled={subscriptionSavingId === company.id}
-                          onClick={() => applyOverviewPaidAction("prepare_manual", company, subscription, linkedDemoRequest)}
-                        >
-                          Manual
-                        </button>
-                        {showReadyPack ? (
-                          <button
-                            type="button"
-                            className="button button-secondary"
-                            disabled={launchBundleSavingId === company.id || starterAccessCreatingId === company.id}
-                            onClick={() =>
-                              onApplyPlatformFullLaunchBundle?.(
-                                company.id,
-                                getOverviewLaunchOptions(company, subscription, linkedDemoRequest)
-                              )
-                            }
-                          >
-                            {billingOnly ? "Full manual" : "Ready pack"}
-                          </button>
-                        ) : null}
-                      </>
-                    ) : null}
-                    {linkedDemoRequest ? (
-                      <button
-                        type="button"
-                        className="button button-outline"
-                        onClick={() => openDemoRequestById(linkedDemoRequest.id, linkedDemoRequest.status || "all")}
-                      >
-                        Открыть handoff
+                    {contactHref ? (
+                      <a href={contactHref} className="button button-outline">
+                        Контакт
+                      </a>
+                    ) : (
+                      <button type="button" className="button button-outline" disabled title="Контакт не указан">
+                        Контакт
                       </button>
-                    ) : null}
-                    <button type="button" className="button button-outline" onClick={() => setFocusedCompanyId(company.id)}>
-                      Открыть управление
+                    )}
+                    <button type="button" className="button button-primary" onClick={() => openCompanyById(company.id)}>
+                      Выбрать
                     </button>
                   </div>
                 </article>
               );
             })}
-          </div>
+            </div>
+          ) : null}
 
                 </section>
       ) : null}
@@ -10190,6 +15386,11 @@ function PlatformOverviewPage({
               <span className="eyebrow">Подписки</span>
               <h2>Текущий SaaS-контур</h2>
             </div>
+          </div>
+
+          <div className="platform-guide-inline">
+            <strong>Как читать этот экран:</strong>
+            <span>Сначала смотри строку компании и статус биллинга. Потом ниже блок `Последние изменения по подпискам` — верхняя запись показывает последнее подтверждённое действие.</span>
           </div>
 
           <div className="platform-subscription-health-grid">
@@ -10285,7 +15486,7 @@ function PlatformOverviewPage({
                       <td>{company.name}</td>
                       <td>
                         <div className="platform-table-stack">
-                          <strong>{company.owner_name || "Не назначен"}</strong>
+                          {company.owner_name ? <strong>{company.owner_name}</strong> : <span style={{ color: "#2563EB", fontWeight: 700 }}>Подключить owner</span>}
                           <span>{company.owner_email || "Без почты"}</span>
                         </div>
                       </td>
@@ -10366,6 +15567,214 @@ function PlatformOverviewPage({
             </div>
           </div>
 
+          {firstRealOnboardingCandidate ? (() => {
+            const realOnboardingCommercialContext = firstRealOnboardingLaunchRecord
+              ? getOverviewCommercialContext(
+                  firstRealOnboardingLaunchRecord.company,
+                  firstRealOnboardingLaunchRecord.subscription,
+                  firstRealOnboardingCandidate.request,
+                  { nextStep: firstRealOnboardingLaunchRecord.nextStep }
+                )
+              : null;
+            const candidateCommerce =
+              firstRealOnboardingCandidate.commerce || getDemoRequestCommerceSnapshot(firstRealOnboardingCandidate.request);
+
+            return (
+              <article className="platform-priority-hero readiness-almost_ready">
+                <div className="platform-priority-hero-head">
+                  <div>
+                    <span className="eyebrow">Активный лид</span>
+                    <h3>{firstRealOnboardingCandidate.request.company_name || firstRealOnboardingCandidate.request.name}</h3>
+                    <p>
+                      {formatStorefrontPlanLabel(getDemoRequestCommerceSnapshot(firstRealOnboardingCandidate.request).plan)} ·{" "}
+                      {firstRealOnboardingCandidate.billingPeriodLabel} ·{" "}
+                      {businessTypeLabels[firstRealOnboardingCandidate.request.business_type] || "Автосервис"}
+                    </p>
+                  </div>
+                  <div className="platform-priority-hero-chips">
+                    <span className={`platform-status-chip demo-status-chip status-${firstRealOnboardingCandidate.request.status || "new"}`}>
+                      {formatDemoRequestStatus(firstRealOnboardingCandidate.request.status)}
+                    </span>
+                    <span className={`platform-status-chip activation-stage-chip stage-${firstRealOnboardingCandidate.stage}`}>
+                      {formatActivationStage(firstRealOnboardingCandidate.stage)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="platform-priority-hero-grid">
+                  <div>
+                    <span>Контакт</span>
+                    <strong>{firstRealOnboardingCandidate.request.phone || "Не указан"}</strong>
+                  </div>
+                  <div>
+                    <span>Email владельца</span>
+                    <strong>{candidateCommerce.ownerEmail || "Не указан"}</strong>
+                  </div>
+                  <div>
+                    <span>Следующий шаг</span>
+                    <strong>{firstRealOnboardingCandidate.nextStep}</strong>
+                  </div>
+                  <div>
+                    <span>Компания</span>
+                    <strong>{firstRealOnboardingCandidate.linkedCompany?.name || "Ещё не создана"}</strong>
+                  </div>
+                  <div>
+                    <span>Биллинг</span>
+                    <strong>{firstRealOnboardingCandidate.linkedSubscription ? formatBillingStatus(firstRealOnboardingCandidate.linkedSubscription.billing_status) : "Подписки ещё нет"}</strong>
+                  </div>
+                  {realOnboardingCommercialContext ? (
+                    <div>
+                      <span>Сумма</span>
+                      <strong>
+                        {realOnboardingCommercialContext.chargeAmount
+                          ? `${platformEurFormatter.format(realOnboardingCommercialContext.chargeAmount)} ${realOnboardingCommercialContext.chargeSuffix}`
+                          : "Уточнить вручную"}
+                      </strong>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="platform-priority-hero-actions">
+                  {firstRealOnboardingCandidate.stage === "unlinked" ? (
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      disabled={demoRequestSavingId === firstRealOnboardingCandidate.request.id}
+                      onClick={() => onCreateCompanyFromDemoRequest?.(firstRealOnboardingCandidate.request.id)}
+                    >
+                      {String(candidateCommerce.billing || "").toLowerCase() === "free_month" ? "Быстрый free month" : "Создать компанию"}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => openDemoRequestById(firstRealOnboardingCandidate.request.id, firstRealOnboardingCandidate.request.status || "all")}
+                  >
+                    Открыть передачу
+                  </button>
+                  {firstRealOnboardingCandidate.linkedCompany ? (
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={() => openCompanyById(firstRealOnboardingCandidate.linkedCompany.id)}
+                    >
+                      Открыть компанию
+                    </button>
+                  ) : null}
+                  {firstRealOnboardingLaunchRecord && firstRealOnboardingPrimaryAction ? (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      disabled={
+                        subscriptionSavingId === firstRealOnboardingLaunchRecord.company.id ||
+                        launchBundleSavingId === firstRealOnboardingLaunchRecord.company.id ||
+                        starterAccessCreatingId === firstRealOnboardingLaunchRecord.company.id ||
+                        companyPackApplyingId === firstRealOnboardingLaunchRecord.company.id
+                      }
+                      onClick={() =>
+                        executePrimaryPaidAction(
+                          firstRealOnboardingPrimaryAction.key,
+                          firstRealOnboardingLaunchRecord,
+                          firstRealOnboardingCandidate.request
+                        )
+                      }
+                    >
+                      {firstRealOnboardingPrimaryAction.label}
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })() : null}
+
+          <form className="platform-manual-lead-card" onSubmit={handleCreateManualLead}>
+            <div className="platform-manual-lead-head">
+              <div>
+                <span className="eyebrow">Ручной лид</span>
+                <h3>Добавить лид на быстрый запуск</h3>
+              </div>
+              <p>Для первого платного онбординга, когда владелец пришёл не через витрину.</p>
+            </div>
+
+            <div className="platform-manual-lead-grid">
+              <label>
+                Компания
+                <input
+                  type="text"
+                  required
+                  placeholder="Название центра"
+                  value={manualLeadForm.company_name}
+                  onChange={(event) => setManualLeadForm((current) => ({ ...current, company_name: event.target.value }))}
+                />
+              </label>
+              <label>
+                Контакт
+                <input
+                  type="text"
+                  required
+                  placeholder="Имя владельца"
+                  value={manualLeadForm.name}
+                  onChange={(event) => setManualLeadForm((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <label>
+                Телефон
+                <input
+                  type="text"
+                  required
+                  placeholder="+373..."
+                  value={manualLeadForm.phone}
+                  onChange={(event) => setManualLeadForm((current) => ({ ...current, phone: event.target.value }))}
+                />
+              </label>
+              <label>
+                Email владельца
+                <input
+                  type="email"
+                  required
+                  placeholder="owner@..."
+                  value={manualLeadForm.owner_email}
+                  onChange={(event) => setManualLeadForm((current) => ({ ...current, owner_email: event.target.value }))}
+                />
+              </label>
+              <label>
+                Ниша
+                <select
+                  value={manualLeadForm.business_type}
+                  onChange={(event) => setManualLeadForm((current) => ({ ...current, business_type: event.target.value }))}
+                >
+                  <option value="detailing">Детейлинг</option>
+                  <option value="car_wash">Автомойка</option>
+                  <option value="tire_service">Шиномонтаж</option>
+                  <option value="auto_service">Автосервис</option>
+                </select>
+              </label>
+              <label>
+                Пакет
+                <select
+                  value={manualLeadForm.plan}
+                  onChange={(event) => setManualLeadForm((current) => ({ ...current, plan: event.target.value }))}
+                >
+                  <option value="basic">Basic</option>
+                  <option value="solo">Pro</option>
+                  <option value="professional">Enterprise</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="platform-manual-lead-actions">
+              <span>После создания лид сразу попадёт в creator-воронку для компании и оплаты.</span>
+              <button type="submit" className="button button-primary" disabled={manualLeadSaving}>
+                {manualLeadSaving ? "Создаём..." : "Добавить лид на быстрый запуск"}
+              </button>
+            </div>
+          </form>
+
+          <div className="platform-guide-inline">
+            <strong>Как читать этот экран:</strong>
+            <span>Выбирай нужный лид и смотри две вещи: этап оплаты и кнопки действий внизу.</span>
+          </div>
+
           <div className="metrics-grid platform-demo-metrics">
             <MetricCard icon="DZ" label="Всего запросов" value={demoRequestSummary.total} accent />
             <MetricCard icon="RL" label="Реальные" value={demoRequestSummary.realCount} variant="success" />
@@ -10440,7 +15849,7 @@ function PlatformOverviewPage({
                         }
                       }}
                     >
-                      Открыть handoff
+                      Открыть передачу
                     </button>
                   </article>
                 ))}
@@ -10623,12 +16032,10 @@ function PlatformOverviewPage({
                   onCopyOwnerBillingPack={copyOverviewOwnerBillingPack}
                   onFocusCompany={(companyId) => {
                     const company = companies.find((item) => item.id === companyId);
-                    setActiveView("companies");
-                    setCompanyMode("handoff");
-                    setFocusedCompanyId(companyId);
-                    if (company?.name) {
-                      setSearch(company.name);
-                    }
+                    openCompanyById(companyId, {
+                      companyMode: "handoff",
+                      searchCompany: Boolean(company?.name)
+                    });
                   }}
                 />
               ))}
@@ -10653,7 +16060,8 @@ function PlatformDemoRequestCard({
   onRunPaidAction,
   onCopyBillingPack,
   onCopyOwnerBillingPack,
-  onFocusCompany
+  onFocusCompany,
+  onOpenSubscriptionHistory
 }) {
   const [statusInput, setStatusInput] = useState(request.status || "new");
   const [companyIdInput, setCompanyIdInput] = useState(request.connected_company_id || "");
@@ -10730,6 +16138,40 @@ function PlatformDemoRequestCard({
   const paidReadiness = connectedCompany
     ? getPaidReadinessRecord({ company: connectedCompany, subscription: linkedSubscription, activation: activationState })
     : null;
+  const visibleFacts = [
+    {
+      label: "Источник",
+      value: sourceLabels[request.source] || formatLabel(request.source) || "Сайт"
+    },
+    {
+      label: "Пакет с витрины",
+      value: storefrontPlan
+    },
+    {
+      label: "Для CRM",
+      value: suggestedCompanyPlanLabel
+    },
+    {
+      label: "Период",
+      value: billingPeriodLabel
+    },
+    {
+      label: "Сотрудники",
+      value: request.employees_count
+    },
+    {
+      label: "Локации",
+      value: commerceSnapshot.locations || request.locations_count || ""
+    },
+    {
+      label: "Роль",
+      value: commerceSnapshot.role || ""
+    },
+    {
+      label: "Пользователи",
+      value: commerceSnapshot.teamSize || ""
+    }
+  ].filter((item) => item.value !== "" && item.value != null);
   const lifecycleFacts = [
     { label: "Создана", value: request.created_at },
     { label: "Связались", value: request.contacted_at },
@@ -10739,6 +16181,7 @@ function PlatformDemoRequestCard({
   const followUpState = getDemoRequestFollowUpState(request);
   const creatorFollowUpAt = getDemoRequestCreatorFollowUpAt(request);
   const creatorNote = getDemoRequestCreatorNote(request);
+  const latestSubscriptionEvent = subscriptionEvents[0] || null;
 
   return (
     <article id={`platform-demo-request-${request.id}`} className="platform-demo-card">
@@ -10770,38 +16213,12 @@ function PlatformDemoRequestCard({
       {request.comment ? <p className="platform-demo-comment">{request.comment}</p> : null}
 
       <div className="platform-demo-facts">
-        <div>
-          <span>Источник</span>
-          <strong>{sourceLabels[request.source] || formatLabel(request.source) || "Сайт"}</strong>
-        </div>
-        <div>
-          <span>Пакет с витрины</span>
-          <strong>{storefrontPlan}</strong>
-        </div>
-        <div>
-          <span>Для CRM</span>
-          <strong>{suggestedCompanyPlanLabel}</strong>
-        </div>
-        <div>
-          <span>Период</span>
-          <strong>{billingPeriodLabel}</strong>
-        </div>
-        <div>
-          <span>Сотрудники</span>
-          <strong>{request.employees_count ?? "—"}</strong>
-        </div>
-        <div>
-          <span>Локации</span>
-          <strong>{commerceSnapshot.locations || request.locations_count || "—"}</strong>
-        </div>
-        <div>
-          <span>Роль</span>
-          <strong>{commerceSnapshot.role || "—"}</strong>
-        </div>
-        <div>
-          <span>Пользователи</span>
-          <strong>{commerceSnapshot.teamSize || request.employees_count || "—"}</strong>
-        </div>
+        {visibleFacts.map((item) => (
+          <div key={item.label}>
+            <span>{item.label}</span>
+            <strong>{item.value}</strong>
+          </div>
+        ))}
       </div>
 
       <div className="platform-demo-handoff">
@@ -10824,7 +16241,7 @@ function PlatformDemoRequestCard({
           </article>
           {connectedCompany ? (
             <article className="platform-demo-handoff-card">
-              <span>Commercial stage</span>
+              <span>Этап оплаты</span>
               <strong>{formatCommercialCloseStage(commercialStage)}</strong>
             </article>
           ) : null}
@@ -10838,8 +16255,8 @@ function PlatformDemoRequestCard({
             <strong>{linkedSubscription ? formatBillingStatus(linkedSubscription.billing_status) : "Ещё не создан"}</strong>
           </article>
           <article className={`platform-demo-commercial-card tone-${commercialStageTone}`}>
-            <span>Paid readiness</span>
-            <strong>{paidReadiness ? formatGoLiveReadiness(paidReadiness.goLive.readiness) : "Не рассчитано"}</strong>
+            <span>Готовность к оплате</span>
+            <strong>{paidReadiness ? formatGoLiveReadinessLabel(paidReadiness.goLive.readiness) : "Не рассчитано"}</strong>
           </article>
           <article className={`platform-demo-commercial-card tone-${commercialStageTone}`}>
             <span>Что дальше</span>
@@ -10848,13 +16265,58 @@ function PlatformDemoRequestCard({
         </div>
       ) : null}
 
-      <div className="platform-activation-checklist">
-        {activationChecklist.map((item) => (
-          <article key={`${request.id}-${item.key}`} className={`platform-activation-checklist-item ${item.done ? "done" : "todo"}`}>
-            <span>{item.done ? "OK" : "Шаг"}</span>
-            <strong>{item.label}</strong>
+      {connectedCompany ? (
+        <div className="platform-manual-billing-progress platform-demo-billing-progress">
+          <article className={`platform-manual-billing-step ${commercialStage === "not_started" ? "todo" : "done"}`}>
+            <span>01</span>
+            <strong>Оплата подготовлена</strong>
+            <p>{commercialStage === "not_started" ? "Собрать пакет оплаты" : "Шаг уже пройден"}</p>
           </article>
-        ))}
+          <article className={`platform-manual-billing-step ${commercialStage === "invoice_sent" || commercialStage === "payment_confirmed" ? "done" : "todo"}`}>
+            <span>02</span>
+            <strong>Счёт отправлен</strong>
+            <p>{commercialStage === "invoice_sent" || commercialStage === "payment_confirmed" ? "Реквизиты уже отправлены" : "Отправить владельцу реквизиты и сумму"}</p>
+          </article>
+          <article className={`platform-manual-billing-step ${commercialStage === "payment_confirmed" ? "done" : "todo"}`}>
+            <span>03</span>
+            <strong>Оплата подтверждена</strong>
+            <p>{commercialStage === "payment_confirmed" ? "Оплата уже подтверждена" : "Ждёт подтверждения оплаты"}</p>
+          </article>
+        </div>
+      ) : null}
+
+      <div className="platform-activation-checklist">
+        <strong className="platform-activation-checklist-title">Чек-лист запуска</strong>
+        <ol className="platform-activation-checklist-list">
+          {activationChecklist.map((item, index) => (
+            <li key={`${request.id}-${item.key}`} className={`platform-activation-checklist-line ${item.done ? "done" : "todo"}`}>
+              <span className="platform-activation-checklist-mark">{item.done ? "✓" : "☐"}</span>
+              <span className="platform-activation-checklist-text">
+                {index + 1}. {item.label}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="platform-demo-event-strip">
+        {latestSubscriptionEvent ? (
+          <>
+            <span>
+              Последнее событие: {formatDateTime(latestSubscriptionEvent.created_at)} ·{" "}
+              {formatSubscriptionEventNote(latestSubscriptionEvent.note)}
+            </span>
+            <button
+              type="button"
+              className="button button-ghost button-inline"
+              onClick={() => onOpenSubscriptionHistory?.(connectedCompany?.id || "")}
+            >
+              Смотреть всю историю → Подписки
+            </button>
+          </>
+        ) : (
+          <span>Событий по оплате пока нет.</span>
+        )}
       </div>
 
       {lifecycleFacts.length ? (
@@ -10871,15 +16333,15 @@ function PlatformDemoRequestCard({
       <div className="platform-demo-handoff">
         <div className="platform-demo-handoff-grid">
           <article className="platform-demo-handoff-card">
-            <span>Creator follow-up</span>
+            <span>Следующий контакт</span>
             <strong>{creatorFollowUpAt ? formatDateTime(creatorFollowUpAt) : "Не задан"}</strong>
           </article>
           <article className="platform-demo-handoff-card">
-            <span>Состояние follow-up</span>
+            <span>Состояние контакта</span>
             <strong>{formatDemoRequestFollowUpState(followUpState)}</strong>
           </article>
           <article className="platform-demo-handoff-card">
-            <span>Заметка creator</span>
+            <span>Заметка создателя</span>
             <strong>{creatorNote || "Пока пусто"}</strong>
           </article>
         </div>
@@ -10907,11 +16369,11 @@ function PlatformDemoRequestCard({
           value={creatorNoteInput}
           onChange={(event) => setCreatorNoteInput(event.target.value)}
           disabled={saving}
-          placeholder="Короткая заметка creator"
+          placeholder="Короткая заметка создателя"
         />
         <button
           type="submit"
-          className="button button-primary"
+          className="button button-secondary"
           disabled={
             saving ||
             (
@@ -10948,7 +16410,7 @@ function PlatformDemoRequestCard({
             disabled={saving}
             onClick={() => onCreateCompanyFromRequest?.(request.id)}
           >
-            Создать компанию + free month
+            Создать компанию + бесплатный месяц
           </button>
         ) : null}
         {connectedCompany && !linkedSubscription ? (
@@ -10967,8 +16429,8 @@ function PlatformDemoRequestCard({
             className="button button-outline"
             disabled={saving}
             onClick={() => onRunPaidAction?.("active", connectedCompany, linkedSubscription, request)}
-          >
-            Active
+        >
+            Активировать
           </button>
         ) : null}
         {connectedCompany ? (
@@ -10977,8 +16439,8 @@ function PlatformDemoRequestCard({
             className="button button-outline"
             disabled={saving}
             onClick={() => onRunPaidAction?.("prepare_manual", connectedCompany, linkedSubscription, request)}
-          >
-            Manual
+        >
+            Подготовить оплату
           </button>
         ) : null}
         {connectedCompany ? (
@@ -10987,8 +16449,8 @@ function PlatformDemoRequestCard({
             className="button button-outline"
             disabled={saving}
             onClick={() => onRunPaidAction?.("invoice_sent", connectedCompany, linkedSubscription, request)}
-          >
-            Sent
+        >
+            Счёт отправлен
           </button>
         ) : null}
         {connectedCompany ? (
@@ -10997,18 +16459,18 @@ function PlatformDemoRequestCard({
             className="button button-outline"
             disabled={saving}
             onClick={() => onRunPaidAction?.("confirm_paid", connectedCompany, linkedSubscription, request)}
-          >
-            Paid
+        >
+            Оплата подтверждена
           </button>
         ) : null}
         {connectedCompany ? (
           <button type="button" className="button button-outline" onClick={() => onCopyBillingPack?.(connectedCompany, linkedSubscription, request, paidReadiness?.nextStep || activationNextStep)}>
-            Pack
+            Пакет для оператора
           </button>
         ) : null}
         {connectedCompany ? (
           <button type="button" className="button button-outline" onClick={() => onCopyOwnerBillingPack?.(connectedCompany, linkedSubscription, request, paidReadiness?.nextStep || activationNextStep)}>
-            Owner msg
+            Сообщение владельцу
           </button>
         ) : null}
       </div>
@@ -11021,7 +16483,7 @@ function PlatformDemoRequestCard({
       {connectedCompany ? (
         <div className="platform-demo-link-actions">
           <button type="button" className="button button-secondary" onClick={() => onFocusCompany?.(connectedCompany.id)}>
-            Открыть в списке компаний
+            Открыть карточку компании
           </button>
         </div>
       ) : null}
@@ -11437,6 +16899,21 @@ function PlatformCompanyCard({
   }
 
   async function applyPaidOnboardingScenario(type) {
+    if (type === "prepare_manual" && ["manual_prepared", "invoice_sent", "payment_confirmed"].includes(commercialStage)) {
+      setSaveMessage("Пакет ручной оплаты для этой компании уже подготовлен.");
+      return;
+    }
+
+    if (type === "invoice_sent" && ["invoice_sent", "payment_confirmed"].includes(commercialStage)) {
+      setSaveMessage("Счёт для этой компании уже отмечен как отправленный.");
+      return;
+    }
+
+    if (type === "confirm_paid" && commercialStage === "payment_confirmed") {
+      setSaveMessage("Первая оплата для этой компании уже подтверждена.");
+      return;
+    }
+
     const now = new Date();
     const nextStart = startsAtInput || now.toISOString().slice(0, 16);
     const nextRenewal = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
@@ -11460,7 +16937,7 @@ function PlatformCompanyCard({
       payload.billing_status = "manual";
       payload.notes = [notesPrefix, "Creator: manual billing prepared"].filter(Boolean).join(" | ");
       payload.event_type_override = "manual_prepared";
-      payload.event_note_override = "Creator prepared manual billing and owner payment pack.";
+      payload.event_note_override = "Подготовлен manual billing и пакет для оплаты";
       setStatusInput("active");
       setBillingStatusInput("manual");
       setStartsAtInput(nextStart);
@@ -11473,7 +16950,7 @@ function PlatformCompanyCard({
       payload.billing_status = "manual";
       payload.notes = [notesPrefix, "Creator: invoice sent to owner"].filter(Boolean).join(" | ");
       payload.event_type_override = "invoice_sent";
-      payload.event_note_override = "Creator sent invoice / payment instructions to the owner.";
+      payload.event_note_override = "Счёт и реквизиты отправлены владельцу";
       setStatusInput("active");
       setBillingStatusInput("manual");
       setStartsAtInput(nextStart);
@@ -11486,7 +16963,7 @@ function PlatformCompanyCard({
       payload.billing_status = "active";
       payload.notes = [notesPrefix, "Creator: first payment confirmed"].filter(Boolean).join(" | ");
       payload.event_type_override = "payment_confirmed";
-      payload.event_note_override = "Creator confirmed first payment and activated paid billing.";
+      payload.event_note_override = "Оплата подтверждена, платный биллинг активирован";
       setStatusInput("active");
       setBillingStatusInput("active");
       setStartsAtInput(nextStart);
@@ -11500,7 +16977,7 @@ function PlatformCompanyCard({
       payload.billing_status = "paused";
       payload.notes = [notesPrefix, "Creator: paused after no payment confirmation"].filter(Boolean).join(" | ");
       payload.event_type_override = "payment_paused";
-      payload.event_note_override = "Creator paused the company after missing payment confirmation.";
+      payload.event_note_override = "Компания поставлена на паузу: нет подтверждения оплаты";
       setStatusInput("paused");
       setBillingStatusInput("paused");
       setNotesInput(payload.notes);
@@ -11545,7 +17022,7 @@ function PlatformCompanyCard({
         </div>
         <div>
           <small>Владелец</small>
-          <strong>{company.owner_name || "Не назначен"}</strong>
+          {company.owner_name ? <strong>{company.owner_name}</strong> : <button type="button" className="button button-outline button-inline">Подключить owner</button>}
         </div>
         <div>
           <small>Подключена</small>
@@ -11623,18 +17100,18 @@ function PlatformCompanyCard({
           Сдвинуть renewal на 30 дней
         </button>
         <button type="button" className="button button-outline" disabled={saving} onClick={() => applyBillingScenario("pause_company")}>
-          Пауза company + billing
+          Пауза компании и оплаты
         </button>
       </div>
 
       <section className="platform-company-handoff platform-company-paid-close">
         <div className="section-title compact">
           <div>
-            <span className="eyebrow">Paid close control</span>
+            <span className="eyebrow">Контроль оплаты</span>
             <h2>Что делать по этой компании прямо сейчас</h2>
           </div>
           <div className="section-title-aux">
-            {paidQueuePosition ? <span>Очередь #{paidQueuePosition}</span> : <span>Вне paid queue</span>}
+            {paidQueuePosition ? <span>Очередь #{paidQueuePosition}</span> : <span>Вне очереди на оплату</span>}
           </div>
         </div>
 
@@ -11646,12 +17123,12 @@ function PlatformCompanyCard({
             </strong>
           </article>
           <article className="platform-paid-close-card">
-            <span>Paid readiness</span>
+            <span>Готовность к оплате</span>
             <strong className={`platform-status-chip status-${paidStatusTone}`}>
               {paidReadiness.goLive?.readiness === "ready_for_paid"
-                ? "Ready for paid"
+                ? "Готова к оплате"
                 : paidReadiness.goLive?.readiness === "almost_ready"
-                ? "Почти ready"
+                ? "Почти готова"
                 : "Есть блокеры"}
             </strong>
           </article>
@@ -11728,7 +17205,7 @@ function PlatformCompanyCard({
               disabled={starterAccessCreating}
               onClick={() => onCreateStarterBundle?.(company.id)}
             >
-              Выдать starter bundle
+              Выдать доступы
             </button>
           ) : null}
           {Number(company.services_count || 0) === 0 ? (
@@ -11742,13 +17219,13 @@ function PlatformCompanyCard({
             </button>
           ) : null}
           <button type="button" className="button button-outline" disabled={saving} onClick={() => applyPaidOnboardingScenario("prepare_manual")}>
-            Manual
+            Подготовить оплату
           </button>
           <button type="button" className="button button-outline" disabled={saving} onClick={() => applyPaidOnboardingScenario("invoice_sent")}>
-            Sent
+            Счёт отправлен
           </button>
           <button type="button" className="button button-outline" disabled={saving} onClick={() => applyPaidOnboardingScenario("confirm_paid")}>
-            Paid
+            Оплата подтверждена
           </button>
           {(paidReadiness.readyPackEligible || paidReadiness.manualBillingRecommended) ? (
             <button
@@ -11767,11 +17244,11 @@ function PlatformCompanyCard({
                 })
               }
             >
-              {paidReadiness.manualBillingRecommended ? "Full manual" : "Ready pack"}
+              {paidReadiness.manualBillingRecommended ? "Запустить и перевести на оплату" : "Довести до запуска"}
             </button>
           ) : null}
           <button type="button" className="button button-outline" onClick={handleCopyBillingPack}>
-            {copiedLinkType === "billing-pack" ? "Billing pack скопирован" : "Billing pack"}
+            {copiedLinkType === "billing-pack" ? "Пакет для оператора скопирован" : "Пакет для оператора"}
           </button>
         </div>
       </section>
@@ -11790,7 +17267,7 @@ function PlatformCompanyCard({
         <section className="platform-company-control">
           <div className="section-title compact">
             <div>
-              <span className="eyebrow">Control state</span>
+              <span className="eyebrow">Состояние компании</span>
               <h2>Как creator должен вести эту компанию</h2>
             </div>
             <div className="section-title-aux">
@@ -11821,7 +17298,7 @@ function PlatformCompanyCard({
         <section className="platform-company-handoff">
           <div className="section-title compact">
             <div>
-              <span className="eyebrow">Storefront handoff</span>
+              <span className="eyebrow">Данные из заявки</span>
               <h2>Что пришло из заявки на подключение</h2>
             </div>
             {linkedDemoActivation ? (
@@ -11868,7 +17345,7 @@ function PlatformCompanyCard({
               disabled={saving || billingStatusInput === "trial"}
               onClick={() => applyQuickBilling("trial")}
             >
-              Завести trial-подписку
+              Завести триал-подписку
             </button>
             <button
               type="button"
@@ -11876,7 +17353,7 @@ function PlatformCompanyCard({
               disabled={saving || statusInput === "active"}
               onClick={() => applyQuickStatus("active")}
             >
-              Сделать active
+              Активировать компанию
             </button>
             <button
               type="button"
@@ -11902,11 +17379,11 @@ function PlatformCompanyCard({
       <section className="platform-company-handoff platform-company-launch-bundle">
         <div className="section-title compact">
           <div>
-            <span className="eyebrow">Launch bundle</span>
+            <span className="eyebrow">Пакет запуска</span>
             <h2>Подготовить запуск одной пачкой</h2>
           </div>
           <div className="section-title-aux">
-            <span>{launchBundleSaving ? "Запускаем пакет..." : "Статус, billing, сервисы, handoff"}</span>
+            <span>{launchBundleSaving ? "Запускаем пакет..." : "Статус, оплата, услуги, заявка"}</span>
           </div>
         </div>
 
@@ -11927,7 +17404,7 @@ function PlatformCompanyCard({
               })
             }
           >
-            {launchBundleSaving || starterAccessCreating ? "Готовим..." : "Full launch + access"}
+            {launchBundleSaving || starterAccessCreating ? "Готовим..." : "Полный запуск + доступы"}
           </button>
           <button
             type="button"
@@ -11945,7 +17422,7 @@ function PlatformCompanyCard({
               })
             }
           >
-            {launchBundleSaving ? "Готовим..." : "Active + trial + service pack"}
+            {launchBundleSaving ? "Готовим..." : "Активировать + триал + услуги"}
           </button>
           <button
             type="button"
@@ -11963,7 +17440,7 @@ function PlatformCompanyCard({
               })
             }
           >
-            {launchBundleSaving ? "Готовим..." : "Active + manual + service pack"}
+            {launchBundleSaving ? "Готовим..." : "Активировать + ручная оплата + услуги"}
           </button>
           <button
             type="button"
@@ -11991,7 +17468,7 @@ function PlatformCompanyCard({
             disabled={launchBundleSaving || applyingServicePack}
             onClick={() => onApplyServicePack?.(company.id, company.business_type || "detailing")}
           >
-            {applyingServicePack ? "Загружаем..." : "Только service pack"}
+            {applyingServicePack ? "Загружаем..." : "Только услуги"}
           </button>
         </div>
 
@@ -12000,15 +17477,15 @@ function PlatformCompanyCard({
           <span>Переводит компанию в `active`, ставит billing-режим, подхватывает тариф из handoff, загружает пакет услуг и при связанной заявке закрывает её в `connected`.</span>
         </div>
         <div className="platform-company-closer-note">
-          <strong>Full launch + access:</strong>
-          <span>Сразу закрывает launch bundle и создаёт недостающие owner / manager / master доступы без дублей.</span>
+          <strong>Полный запуск + доступы:</strong>
+          <span>Сразу закрывает пакет запуска и создаёт недостающие owner / manager / master доступы без дублей.</span>
         </div>
       </section>
 
       <section className="platform-company-handoff platform-company-launch-bundle">
         <div className="section-title compact">
           <div>
-            <span className="eyebrow">Manual billing</span>
+            <span className="eyebrow">Ручная оплата</span>
             <h2>Коммерческий запуск без лишней ручной путаницы</h2>
           </div>
           <div className="section-title-aux">
@@ -12023,13 +17500,13 @@ function PlatformCompanyCard({
             <small>{commercialChargeSummary.chargeNote || `${recommendedBillingLabel} без дополнительной наценки`}</small>
           </article>
           <article className="platform-company-handoff-card">
-            <span>Billing-режим</span>
+            <span>Режим оплаты</span>
             <strong>{formatBillingStatus(billingStatusInput || subscription?.billing_status || "trial")}</strong>
           </article>
           <article className="platform-company-handoff-card">
             <span>Период</span>
             <strong>{recommendedBillingLabel}</strong>
-            <small>{recommendedChargeSummary.monthlyEquivalent != null ? `${platformEurFormatter.format(recommendedChargeSummary.monthlyEquivalent)} EUR MRR` : "Период из handoff"}</small>
+            <small>{recommendedChargeSummary.monthlyEquivalent != null ? `${platformEurFormatter.format(recommendedChargeSummary.monthlyEquivalent)} EUR MRR` : "Период из заявки"}</small>
           </article>
           <article className="platform-company-handoff-card">
             <span>Коммерческий шаг</span>
@@ -12072,24 +17549,24 @@ function PlatformCompanyCard({
         <div className="platform-manual-billing-progress">
           <article className={`platform-manual-billing-step ${manualBillingPrepared ? "done" : "todo"}`}>
             <span>01</span>
-            <strong>Manual prepared</strong>
+            <strong>Оплата подготовлена</strong>
             <p>{latestManualPreparedEvent?.created_at ? formatDateTime(latestManualPreparedEvent.created_at) : manualBillingPrepared ? "Уже подготовлен" : "Ещё не подготовлен"}</p>
           </article>
           <article className={`platform-manual-billing-step ${manualBillingInvoiceSent ? "done" : "todo"}`}>
             <span>02</span>
-            <strong>Invoice sent</strong>
+            <strong>Счёт отправлен</strong>
             <p>{latestInvoiceSentEvent?.created_at ? formatDateTime(latestInvoiceSentEvent.created_at) : manualBillingInvoiceSent ? "Уже отправлен" : "Ещё не отмечен"}</p>
           </article>
           <article className={`platform-manual-billing-step ${manualBillingPaid ? "done" : "todo"}`}>
             <span>03</span>
-            <strong>Paid confirmed</strong>
+            <strong>Оплата подтверждена</strong>
             <p>{latestPaymentConfirmedEvent?.created_at ? formatDateTime(latestPaymentConfirmedEvent.created_at) : manualBillingPaid ? "Оплата уже подтверждена" : "Ждёт подтверждения"}</p>
           </article>
         </div>
 
         <div className="platform-company-starter-grid">
           <button type="button" className="button button-secondary" disabled={saving} onClick={() => applyPaidOnboardingScenario("prepare_manual")}>
-            Подготовить manual billing
+            Подготовить оплату
           </button>
           <button type="button" className="button button-outline" disabled={saving} onClick={() => applyPaidOnboardingScenario("invoice_sent")}>
             Отметить счёт отправленным
@@ -12104,7 +17581,7 @@ function PlatformCompanyCard({
             Сообщение владельцу
           </button>
           <button type="button" className="button button-outline" onClick={handleCopyBillingPack}>
-            {copiedLinkType === "billing-pack" ? "Operator pack скопирован" : "Operator pack"}
+            {copiedLinkType === "billing-pack" ? "Пакет для оператора скопирован" : "Пакет для оператора"}
           </button>
           <button
             type="button"
@@ -12122,20 +17599,20 @@ function PlatformCompanyCard({
               })
             }
           >
-            {launchBundleSaving || starterAccessCreating ? "Готовим..." : "Full launch + manual + access"}
+            {launchBundleSaving || starterAccessCreating ? "Готовим..." : "Полный запуск + ручная оплата + доступы"}
           </button>
         </div>
 
         <div className="platform-company-closer-note">
           <strong>Как использовать сейчас:</strong>
-          <span>Сначала довести owner / команду / услуги, потом `prepare manual`, затем `invoice sent`, после оплаты нажать `confirm paid` и оставить компанию в active billing.</span>
+          <span>Сначала довести owner / команду / услуги, потом подготовить оплату, затем отметить счёт отправленным, после оплаты подтвердить её и оставить компанию в активном платном режиме.</span>
         </div>
       </section>
 
       <section className="platform-company-handoff platform-company-launch">
         <div className="section-title compact">
           <div>
-            <span className="eyebrow">Paid onboarding</span>
+            <span className="eyebrow">Выход на оплату</span>
             <h2>Готовность к реальной оплате и запуску</h2>
           </div>
           <div className="section-title-aux">
@@ -12385,7 +17862,7 @@ function PlatformCompanyCard({
               : copiedLinkType === "company"
               ? "Страница компании скопирована."
               : copiedLinkType === "billing-pack"
-              ? "Operator pack скопирован."
+              ? "Пакет для оператора скопирован."
               : copiedLinkType === "owner-billing-pack"
               ? "Сообщение владельцу скопировано."
               : copiedLinkType === "starter-access"
@@ -12442,7 +17919,7 @@ function PlatformCompanyCard({
                   {event.payload?.payment_channel ? <span>{formatManualBillingChannel(event.payload.payment_channel)}</span> : null}
                   {event.payload?.payment_due_at ? <span>{formatDateTime(event.payload.payment_due_at)}</span> : null}
                 </div>
-                <p>{event.note || "Без заметки."}</p>
+                <p>{formatSubscriptionEventNote(event.note)}</p>
               </article>
             ))}
           </div>
@@ -12453,8 +17930,459 @@ function PlatformCompanyCard({
     </article>
   );
 }
+*/
 
-function PlatformCompanyPreview({ company, subscription, linkedDemoRequest = null, canOpenCrm = false, onOpenCompany, onOpenDemoRequest }) {
+function PlatformDemoRequestCard({
+  request,
+  companies = [],
+  subscriptionsByCompanyId,
+  subscriptionEvents = [],
+  saving = false,
+  onUpdateStatus,
+  onCreateCompanyFromRequest,
+  onRunPaidAction,
+  onCopyBillingPack,
+  onCopyOwnerBillingPack,
+  onFocusCompany,
+  onOpenSubscriptionHistory
+}) {
+  const [statusInput, setStatusInput] = useState(request.status || "new");
+  const [companyIdInput, setCompanyIdInput] = useState(request.connected_company_id || "");
+  const [followUpInput, setFollowUpInput] = useState(formatDateTimeLocal(getDemoRequestCreatorFollowUpAt(request)));
+  const [creatorNoteInput, setCreatorNoteInput] = useState(getDemoRequestCreatorNote(request));
+
+  useEffect(() => {
+    setStatusInput(request.status || "new");
+  }, [request.status]);
+
+  useEffect(() => {
+    setCompanyIdInput(request.connected_company_id || "");
+  }, [request.connected_company_id]);
+
+  useEffect(() => {
+    setFollowUpInput(formatDateTimeLocal(getDemoRequestCreatorFollowUpAt(request)));
+    setCreatorNoteInput(getDemoRequestCreatorNote(request));
+  }, [request]);
+
+  async function applyQuickStatus(nextStatus) {
+    setStatusInput(nextStatus);
+    await onUpdateStatus(request.id, {
+      status: nextStatus,
+      connected_company_id: companyIdInput || null,
+      meta_patch: {
+        creator_follow_up_at: followUpInput || null,
+        creator_note: creatorNoteInput.trim()
+      }
+    });
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const initialFollowUp = formatDateTimeLocal(getDemoRequestCreatorFollowUpAt(request));
+    const initialCreatorNote = getDemoRequestCreatorNote(request);
+
+    if (
+      statusInput === request.status &&
+      companyIdInput === (request.connected_company_id || "") &&
+      followUpInput === initialFollowUp &&
+      creatorNoteInput.trim() === initialCreatorNote
+    ) {
+      return;
+    }
+
+    await onUpdateStatus(request.id, {
+      status: statusInput,
+      connected_company_id: companyIdInput || null,
+      meta_patch: {
+        creator_follow_up_at: followUpInput || null,
+        creator_note: creatorNoteInput.trim()
+      }
+    });
+  }
+
+  const connectedCompany = companies.find((company) => company.id === request.connected_company_id) || null;
+  const activationState = getDemoRequestActivationState(
+    request,
+    new Map(companies.map((company) => [company.id, company])),
+    subscriptionsByCompanyId || new Map()
+  );
+  const linkedSubscription = activationState.linkedSubscription;
+  const commerceSnapshot = activationState.commerce;
+  const storefrontPlan = formatStorefrontPlanLabel(commerceSnapshot.plan);
+  const suggestedCompanyPlanLabel = activationState.suggestedPlanCode
+    ? planLabels[activationState.suggestedPlanCode] || activationState.suggestedPlanCode
+    : "Нужно решить вручную";
+  const billingPeriodLabel = activationState.billingPeriodLabel;
+  const activationNextStep = activationState.nextStep;
+  const activationChecklist = getActivationChecklistItems(activationState);
+  const commercialStage = linkedSubscription ? getCommercialCloseStage(linkedSubscription, subscriptionEvents) : "not_started";
+  const commercialStageTone = getCommercialCloseStageTone(commercialStage);
+  const goLiveChecklist = connectedCompany ? getCompanyGoLiveChecklist(connectedCompany, linkedSubscription, activationState) : null;
+  const paidReadiness = connectedCompany
+    ? getPaidReadinessRecord({ company: connectedCompany, subscription: linkedSubscription, activation: activationState })
+    : null;
+  const visibleFacts = [
+    {
+      label: "Источник",
+      value: sourceLabels[request.source] || formatLabel(request.source) || "Сайт"
+    },
+    {
+      label: "Пакет с витрины",
+      value: storefrontPlan
+    },
+    {
+      label: "Для CRM",
+      value: suggestedCompanyPlanLabel
+    },
+    {
+      label: "Период",
+      value: billingPeriodLabel
+    },
+    {
+      label: "Сотрудники",
+      value: request.employees_count
+    },
+    {
+      label: "Локации",
+      value: commerceSnapshot.locations || request.locations_count || ""
+    },
+    {
+      label: "Роль",
+      value: commerceSnapshot.role || ""
+    },
+    {
+      label: "Пользователи",
+      value: commerceSnapshot.teamSize || ""
+    }
+  ].filter((item) => item.value !== "" && item.value != null);
+  const lifecycleFacts = [
+    { label: "Создана", value: request.created_at },
+    { label: "Связались", value: request.contacted_at },
+    { label: "Квалификация", value: request.qualified_at },
+    { label: "Подключена", value: request.connected_at }
+  ].filter((item) => item.value);
+  const followUpState = getDemoRequestFollowUpState(request);
+  const creatorFollowUpAt = getDemoRequestCreatorFollowUpAt(request);
+  const creatorNote = getDemoRequestCreatorNote(request);
+  const latestSubscriptionEvent = subscriptionEvents[0] || null;
+
+  return (
+    <article id={`platform-demo-request-${request.id}`} className="platform-demo-card">
+      <div className="platform-demo-head">
+        <div>
+          <strong>{request.name}</strong>
+          <span>{formatDateTime(request.created_at)}</span>
+        </div>
+        <div className="platform-demo-head-chips">
+          <span className={`platform-status-chip ${isQaDemoRequest(request) ? "status-demo" : "status-live"}`}>
+            {isQaDemoRequest(request) ? "QA" : "Real"}
+          </span>
+          <span className={`platform-status-chip activation-stage-chip stage-${activationState.stage}`}>
+            {formatActivationStage(activationState.stage)}
+          </span>
+          <span className={`platform-status-chip demo-status-chip status-${request.status || "new"}`}>{formatDemoRequestStatus(request.status)}</span>
+        </div>
+      </div>
+
+      <div className="platform-demo-meta">
+        <span>{request.phone}</span>
+        <span>{businessTypeLabels[request.business_type] || request.business_type || "Бизнес не указан"}</span>
+        <span>{request.company_name || "Компания не указана"}</span>
+        {commerceSnapshot.plan ? <span>Пакет: {commerceSnapshot.plan}</span> : null}
+        {commerceSnapshot.billing ? <span>{formatDemoBillingPeriod(commerceSnapshot.billing)}</span> : null}
+        {commerceSnapshot.ownerEmail ? <span>{commerceSnapshot.ownerEmail}</span> : null}
+      </div>
+
+      {request.comment ? <p className="platform-demo-comment">{request.comment}</p> : null}
+
+      <div className="platform-demo-facts">
+        {visibleFacts.map((item) => (
+          <div key={item.label}>
+            <span>{item.label}</span>
+            <strong>{item.value}</strong>
+          </div>
+        ))}
+      </div>
+
+      <div className="platform-demo-handoff">
+        <div className="platform-demo-handoff-grid">
+          <article className="platform-demo-handoff-card">
+            <span>Компания</span>
+            <strong>{connectedCompany?.name || "Пока не связана"}</strong>
+          </article>
+          <article className="platform-demo-handoff-card">
+            <span>Подписка</span>
+            <strong>{linkedSubscription ? formatBillingStatus(linkedSubscription.billing_status) : "Ещё не создана"}</strong>
+          </article>
+          <article className="platform-demo-handoff-card">
+            <span>Тариф CRM</span>
+            <strong>{linkedSubscription ? planLabels[linkedSubscription.plan_code] || linkedSubscription.plan_code : suggestedCompanyPlanLabel}</strong>
+          </article>
+          <article className="platform-demo-handoff-card">
+            <span>Следующий шаг</span>
+            <strong>{activationNextStep}</strong>
+          </article>
+          {connectedCompany ? (
+            <article className="platform-demo-handoff-card">
+              <span>Этап оплаты</span>
+              <strong>{formatCommercialCloseStage(commercialStage)}</strong>
+            </article>
+          ) : null}
+        </div>
+      </div>
+
+      {connectedCompany ? (
+        <div className="platform-demo-commercial-strip">
+          <article className={`platform-demo-commercial-card tone-${commercialStageTone}`}>
+            <span>Биллинг</span>
+            <strong>{linkedSubscription ? formatBillingStatus(linkedSubscription.billing_status) : "Ещё не создан"}</strong>
+          </article>
+          <article className={`platform-demo-commercial-card tone-${commercialStageTone}`}>
+            <span>Готовность к оплате</span>
+            <strong>{paidReadiness ? formatGoLiveReadinessLabel(paidReadiness.goLive.readiness) : "Не рассчитано"}</strong>
+          </article>
+          <article className={`platform-demo-commercial-card tone-${commercialStageTone}`}>
+            <span>Что дальше</span>
+            <strong>{paidReadiness?.nextStep || goLiveChecklist?.nextStep || activationNextStep}</strong>
+          </article>
+        </div>
+      ) : null}
+
+      {connectedCompany ? (
+        <div className="platform-manual-billing-progress platform-demo-billing-progress">
+          <article className={`platform-manual-billing-step ${commercialStage === "not_started" ? "todo" : "done"}`}>
+            <span>01</span>
+            <strong>Оплата подготовлена</strong>
+            <p>{commercialStage === "not_started" ? "Собрать пакет оплаты" : "Шаг уже пройден"}</p>
+          </article>
+          <article className={`platform-manual-billing-step ${commercialStage === "invoice_sent" || commercialStage === "payment_confirmed" ? "done" : "todo"}`}>
+            <span>02</span>
+            <strong>Счёт отправлен</strong>
+            <p>{commercialStage === "invoice_sent" || commercialStage === "payment_confirmed" ? "Реквизиты уже отправлены" : "Отправить владельцу реквизиты и сумму"}</p>
+          </article>
+          <article className={`platform-manual-billing-step ${commercialStage === "payment_confirmed" ? "done" : "todo"}`}>
+            <span>03</span>
+            <strong>Оплата подтверждена</strong>
+            <p>{commercialStage === "payment_confirmed" ? "Оплата уже подтверждена" : "Ждёт подтверждения оплаты"}</p>
+          </article>
+        </div>
+      ) : null}
+
+      <div className="platform-activation-checklist">
+        <strong className="platform-activation-checklist-title">Чек-лист запуска</strong>
+        <ol className="platform-activation-checklist-list">
+          {activationChecklist.map((item, index) => (
+            <li key={`${request.id}-${item.key}`} className={`platform-activation-checklist-line ${item.done ? "done" : "todo"}`}>
+              <span className="platform-activation-checklist-mark">{item.done ? "✓" : "☐"}</span>
+              <span className="platform-activation-checklist-text">
+                {index + 1}. {item.label}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="platform-demo-event-strip">
+        {latestSubscriptionEvent ? (
+          <>
+            <span>
+              Последнее событие: {formatDateTime(latestSubscriptionEvent.created_at)} ·{" "}
+              {formatSubscriptionEventNote(latestSubscriptionEvent.note)}
+            </span>
+            <button
+              type="button"
+              className="button button-ghost button-inline"
+              onClick={() => onOpenSubscriptionHistory?.(connectedCompany?.id || "")}
+            >
+              Смотреть всю историю → Подписки
+            </button>
+          </>
+        ) : (
+          <span>Событий по оплате пока нет.</span>
+        )}
+      </div>
+
+      {lifecycleFacts.length ? (
+        <div className="platform-demo-timeline">
+          {lifecycleFacts.map((item) => (
+            <div key={item.label} className="platform-demo-timeline-item">
+              <span>{item.label}</span>
+              <strong>{formatDateTime(item.value)}</strong>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="platform-demo-handoff">
+        <div className="platform-demo-handoff-grid">
+          <article className="platform-demo-handoff-card">
+            <span>Следующий контакт</span>
+            <strong>{creatorFollowUpAt ? formatDateTime(creatorFollowUpAt) : "Не задан"}</strong>
+          </article>
+          <article className="platform-demo-handoff-card">
+            <span>Состояние контакта</span>
+            <strong>{formatDemoRequestFollowUpState(followUpState)}</strong>
+          </article>
+          <article className="platform-demo-handoff-card">
+            <span>Заметка создателя</span>
+            <strong>{creatorNote || "Пока пусто"}</strong>
+          </article>
+        </div>
+      </div>
+
+      <form className="platform-demo-actions" onSubmit={handleSubmit}>
+        <select value={statusInput} onChange={(event) => setStatusInput(event.target.value)} disabled={saving}>
+          {demoRequestStatusOptions.map((status) => (
+            <option key={status} value={status}>
+              {formatDemoRequestStatus(status)}
+            </option>
+          ))}
+        </select>
+        <select value={companyIdInput} onChange={(event) => setCompanyIdInput(event.target.value)} disabled={saving}>
+          <option value="">Компания не связана</option>
+          {companies.map((company) => (
+            <option key={company.id} value={company.id}>
+              {company.name}
+            </option>
+          ))}
+        </select>
+        <input type="datetime-local" value={followUpInput} onChange={(event) => setFollowUpInput(event.target.value)} disabled={saving} />
+        <input
+          type="text"
+          value={creatorNoteInput}
+          onChange={(event) => setCreatorNoteInput(event.target.value)}
+          disabled={saving}
+          placeholder="Короткая заметка создателя"
+        />
+        <button
+          type="submit"
+          className="button button-secondary"
+          disabled={
+            saving ||
+            (
+              statusInput === request.status &&
+              companyIdInput === (request.connected_company_id || "") &&
+              followUpInput === formatDateTimeLocal(getDemoRequestCreatorFollowUpAt(request)) &&
+              creatorNoteInput.trim() === getDemoRequestCreatorNote(request)
+            )
+          }
+        >
+          {saving ? "Сохраняем..." : "Сохранить статус"}
+        </button>
+      </form>
+
+      <div className="platform-demo-quick-actions">
+        <button type="button" className="button button-outline" disabled={saving || statusInput === "contacted"} onClick={() => applyQuickStatus("contacted")}>
+          Связались
+        </button>
+        <button type="button" className="button button-outline" disabled={saving || statusInput === "qualified"} onClick={() => applyQuickStatus("qualified")}>
+          Квалифицировать
+        </button>
+        <button
+          type="button"
+          className="button button-outline"
+          disabled={saving || !companyIdInput || statusInput === "connected"}
+          onClick={() => applyQuickStatus("connected")}
+        >
+          Подключить
+        </button>
+        {!connectedCompany ? (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={saving}
+            onClick={() => onCreateCompanyFromRequest?.(request.id)}
+          >
+            Создать компанию + бесплатный месяц
+          </button>
+        ) : null}
+        {connectedCompany && !linkedSubscription ? (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={saving}
+            onClick={() => onRunPaidAction?.("bootstrap_subscription", connectedCompany, linkedSubscription, request)}
+          >
+            Создать подписку
+          </button>
+        ) : null}
+        {connectedCompany && connectedCompany.status !== "active" ? (
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={saving}
+            onClick={() => onRunPaidAction?.("active", connectedCompany, linkedSubscription, request)}
+          >
+            Активировать
+          </button>
+        ) : null}
+        {connectedCompany ? (
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={saving}
+            onClick={() => onRunPaidAction?.("prepare_manual", connectedCompany, linkedSubscription, request)}
+          >
+            Подготовить оплату
+          </button>
+        ) : null}
+        {connectedCompany ? (
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={saving}
+            onClick={() => onRunPaidAction?.("invoice_sent", connectedCompany, linkedSubscription, request)}
+          >
+            Счёт отправлен
+          </button>
+        ) : null}
+        {connectedCompany ? (
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={saving}
+            onClick={() => onRunPaidAction?.("confirm_paid", connectedCompany, linkedSubscription, request)}
+          >
+            Оплата подтверждена
+          </button>
+        ) : null}
+        {connectedCompany ? (
+          <button type="button" className="button button-outline" onClick={() => onCopyBillingPack?.(connectedCompany, linkedSubscription, request, paidReadiness?.nextStep || activationNextStep)}>
+            Пакет для оператора
+          </button>
+        ) : null}
+        {connectedCompany ? (
+          <button type="button" className="button button-outline" onClick={() => onCopyOwnerBillingPack?.(connectedCompany, linkedSubscription, request, paidReadiness?.nextStep || activationNextStep)}>
+            Сообщение владельцу
+          </button>
+        ) : null}
+      </div>
+
+      <div className="platform-demo-link-row">
+        <span>Связанная компания</span>
+        <strong>{connectedCompany?.name || request.company_name || "Пока не привязана"}</strong>
+      </div>
+
+      {connectedCompany ? (
+        <div className="platform-demo-link-actions">
+          <button type="button" className="button button-secondary" onClick={() => onFocusCompany?.(connectedCompany.id)}>
+            Открыть карточку компании
+          </button>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+function PlatformCompanyPreview({
+  company,
+  subscription,
+  linkedDemoRequest = null,
+  canOpenCrm = false,
+  actionGroups = [],
+  onOpenCompany,
+  onOpenDemoRequest
+}) {
   const planCode = subscription?.plan_code || company.plan_code || "starter";
   const billingStatus = subscription?.billing_status || "trial";
   const seatLimit = planSeatLimits[planCode];
@@ -12462,49 +18390,61 @@ function PlatformCompanyPreview({ company, subscription, linkedDemoRequest = nul
   const seatsLeft = seatLimit == null ? null : seatLimit - activeMembersCount;
   const trialDaysLeft = getDaysUntil(subscription?.trial_ends_at);
   const renewDaysLeft = getDaysUntil(subscription?.renews_at);
-  const publicRequestUrl = `/request?company_slug=${encodeURIComponent(company.slug || "")}`;
-  const companyLoginUrl = `/login?company_slug=${encodeURIComponent(company.slug || "")}`;
-  const publicCompanyUrl = `/s/${encodeURIComponent(company.slug || "")}`;
   const [copiedLinkType, setCopiedLinkType] = useState("");
-  const businessTemplate = businessTypeTemplateContent[company.business_type] || businessTypeTemplateContent.detailing;
   const linkedDemoCommerce = linkedDemoRequest ? getDemoRequestCommerceSnapshot(linkedDemoRequest) : null;
   const quickFacts = [
-    { label: "Компания", value: company.name },
-    { label: "Код компании", value: company.slug || "—" },
-    { label: "Ниша", value: businessTypeLabels[company.business_type] || "Автосервис" },
     { label: "Статус", value: formatCompanyStatus(company.status) },
     { label: "Тариф", value: planLabels[planCode] || planCode || "Старт" },
     { label: "Биллинг", value: formatBillingStatus(billingStatus) },
-    { label: "Владелец", value: company.owner_name || "Не назначен" },
-    { label: "Почта владельца", value: company.owner_email || "Не указана" },
-    { label: "Телефон", value: company.contact_phone || "Не указан" },
-    { label: "Почта компании", value: company.contact_email || "Не указана" },
     { label: "Сотрудники", value: String(company.active_members_count || 0) },
     { label: "Клиенты", value: String(company.clients_count || 0) },
     { label: "Заявки", value: String(company.leads_count || 0) },
     { label: "Услуги", value: String(company.services_count || 0) }
   ];
-  const operationalNotes = [
-    seatLimit == null
-      ? "Лимит команды не ограничен этим тарифом."
-      : seatsLeft < 0
-      ? `Лимит команды превышен на ${Math.abs(seatsLeft)} сотрудников.`
-      : seatsLeft === 0
-      ? "Команда упёрлась в лимит тарифа."
-      : `До лимита тарифа осталось ${seatsLeft} мест.`,
-    billingStatus === "past_due"
-      ? "Есть просрочка по оплате: нужен контакт с владельцем."
-      : billingStatus === "paused"
-      ? "Подписка на паузе: проверьте, можно ли вернуть компанию в активный контур."
-      : billingStatus === "trial" && trialDaysLeft != null
-      ? trialDaysLeft < 0
-        ? "Триал завершён: пора перевести компанию в платящий статус или закрыть решение."
-        : `Триал ещё идёт${trialDaysLeft <= 7 ? `, до окончания ${trialDaysLeft} дн.` : "."}`
-      : "По биллингу сейчас нет критичных сигналов.",
-    renewDaysLeft != null && renewDaysLeft >= 0 && renewDaysLeft <= 14
-      ? `Ближайшее продление через ${renewDaysLeft} дн.`
-      : "Ближайшее продление не требует срочного внимания."
+  const compactSignals = [
+    businessTypeLabels[company.business_type] || "Автосервис",
+    company.slug,
+    company.owner_email || company.contact_email,
+    company.contact_phone
+  ].filter(Boolean);
+  const previewTitle = "Быстрый обзор";
+  const previewDescription = "Короткая карточка компании: статус, деньги, доступ и рабочие действия.";
+  const previewFootnotes = [
+    `Подключена: ${formatDate(company.owner_connected_at || company.created_at)}`,
+    `Триал до: ${subscription?.trial_ends_at ? formatDate(subscription.trial_ends_at) : "—"}`,
+    `Продление: ${subscription?.renews_at ? formatDate(subscription.renews_at) : "—"}`
   ];
+  const operationalNotes = [
+    !company.owner_email
+      ? { key: "owner", text: "Нужно подключить владельца." }
+      : null,
+    seatLimit != null && seatsLeft < 0
+      ? { key: "seats-over", text: `Лимит команды превышен на ${Math.abs(seatsLeft)} сотрудников.` }
+      : null,
+    seatLimit != null && seatsLeft === 0
+      ? { key: "seats-full", text: "Команда упёрлась в лимит тарифа." }
+      : null,
+    billingStatus === "past_due"
+      ? { key: "past-due", text: "Есть просрочка по оплате." }
+      : null,
+    billingStatus === "paused"
+      ? { key: "paused", text: "Подписка стоит на паузе." }
+      : null,
+    billingStatus === "trial" && trialDaysLeft != null && trialDaysLeft <= 7
+      ? {
+          key: "trial",
+          text:
+            trialDaysLeft < 0
+              ? "Триал завершён: пора принять решение."
+              : trialDaysLeft === 0
+              ? "Триал заканчивается сегодня."
+              : `Триал закончится через ${trialDaysLeft} дн.`
+        }
+      : null,
+    renewDaysLeft != null && renewDaysLeft >= 0 && renewDaysLeft <= 14
+      ? { key: "renewal", text: `Ближайшее продление через ${renewDaysLeft} дн.` }
+      : null
+  ].filter(Boolean);
 
   async function handleCopyLink(path, type) {
     try {
@@ -12519,46 +18459,12 @@ function PlatformCompanyPreview({ company, subscription, linkedDemoRequest = nul
   }
 
   return (
-    <section className={`platform-company-preview status-${company.status}`}>
+    <section id={`platform-company-preview-${company.id}`} className={`platform-company-preview status-${company.status}`}>
       <div className="platform-company-preview-head">
         <div>
-          <span className="eyebrow">Быстрый обзор</span>
+          <span className="eyebrow">{previewTitle}</span>
           <h2>{company.name}</h2>
-          <p>Контекст компании для создателя: статус, подписка, владелец, загрузка и быстрые ссылки без входа в чужую CRM.</p>
-        </div>
-        <div className="platform-company-preview-actions">
-          <a href={publicCompanyUrl} className="button button-outline">
-            Страница компании
-          </a>
-          <button type="button" className="button button-ghost" onClick={() => handleCopyLink(publicCompanyUrl, "company")}>
-            Копировать страницу
-          </button>
-          <a href={publicRequestUrl} className="button button-outline">
-            Форма клиента
-          </a>
-          <button type="button" className="button button-ghost" onClick={() => handleCopyLink(publicRequestUrl, "request")}>
-            Копировать форму
-          </button>
-          <a href={companyLoginUrl} className="button button-outline">
-            Вход компании
-          </a>
-          <button type="button" className="button button-ghost" onClick={() => handleCopyLink(companyLoginUrl, "login")}>
-            Копировать вход
-          </button>
-          {canOpenCrm ? (
-            <button type="button" className="button button-primary" onClick={() => onOpenCompany?.(company.id)}>
-              Открыть CRM
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="button button-primary"
-              disabled
-              title="Под creator-аккаунтом CRM компании не открывается напрямую. Для операционной работы используй owner или manager логин."
-            >
-              CRM под директором
-            </button>
-          )}
+          <p>{previewDescription}</p>
         </div>
       </div>
       {copiedLinkType ? (
@@ -12571,6 +18477,14 @@ function PlatformCompanyPreview({ company, subscription, linkedDemoRequest = nul
         </p>
       ) : null}
 
+      <div className="platform-company-preview-signals">
+        {compactSignals.map((item) => (
+          <span key={item} className="platform-company-preview-signal">
+            {item}
+          </span>
+        ))}
+      </div>
+
       <div className="platform-company-preview-grid">
         {quickFacts.map((item) => (
           <article key={item.label} className="platform-company-preview-card">
@@ -12580,10 +18494,41 @@ function PlatformCompanyPreview({ company, subscription, linkedDemoRequest = nul
         ))}
       </div>
 
+      <div className="platform-company-preview-groups">
+        {actionGroups.map((group) => (
+          <article key={group.key} className="platform-company-preview-group">
+            <div className="platform-company-preview-group-head">
+              <strong>{group.title}</strong>
+              <span>{group.description}</span>
+            </div>
+            <div className="platform-company-preview-group-actions">
+              {group.actions.map((action) =>
+                action.href ? (
+                  <a key={action.key} href={action.href} className={action.className}>
+                    {action.label}
+                  </a>
+                ) : (
+                  <button
+                    key={action.key}
+                    type="button"
+                    className={action.className}
+                    disabled={action.disabled}
+                    title={action.title}
+                    onClick={action.onClick}
+                  >
+                    {action.label}
+                  </button>
+                )
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+
       {linkedDemoRequest ? (
         <div className="platform-company-preview-handoff">
           <article className="platform-company-preview-handoff-card">
-            <span>Подключение с витрины</span>
+            <span>Лид с витрины</span>
             <strong>
               {formatStorefrontPlanLabel(linkedDemoCommerce?.plan)} · {formatDemoBillingPeriod(linkedDemoCommerce?.billing)}
             </strong>
@@ -12594,51 +18539,37 @@ function PlatformCompanyPreview({ company, subscription, linkedDemoRequest = nul
             className="button button-outline"
             onClick={() => onOpenDemoRequest?.(linkedDemoRequest.id, linkedDemoRequest.status || "all")}
           >
-            Открыть handoff
+            Открыть передачу
           </button>
         </div>
       ) : null}
 
-      <div className="platform-company-preview-ops">
-        {operationalNotes.map((item) => (
-          <article key={item} className="platform-company-preview-ops-card">
-            <strong>Операционный сигнал</strong>
-            <p>{item}</p>
-          </article>
-        ))}
-      </div>
-
-      <div className="platform-company-template">
-        <div className="platform-company-template-copy">
-          <strong>Рабочий шаблон ниши</strong>
-          <p>{businessTemplate.summary}</p>
+      {operationalNotes.length ? (
+        <div className="platform-company-preview-ops">
+          {operationalNotes.map((item) => (
+            <article key={item.key} className="platform-company-preview-ops-card">
+              <strong>Сигнал</strong>
+              <p>{item.text}</p>
+            </article>
+          ))}
         </div>
-        <div className="platform-company-template-list">
-          <span>Услуги: {businessTemplate.services.join(" · ")}</span>
-          <span>Сценарий: {businessTemplate.workflow}</span>
-          <span>Статусы: {businessTemplate.statuses.join(" -> ")}</span>
-          <span>Фокус: {businessTemplate.operationsFocus}</span>
-        </div>
-      </div>
+      ) : null}
 
       <div className="platform-company-preview-footer">
-        <span>
-          Подключена: <strong>{formatDate(company.owner_connected_at || company.created_at)}</strong>
-        </span>
-        <span>
-          Триал до: <strong>{subscription?.trial_ends_at ? formatDate(subscription.trial_ends_at) : "—"}</strong>
-        </span>
-        <span>
-          Продление: <strong>{subscription?.renews_at ? formatDate(subscription.renews_at) : "—"}</strong>
-        </span>
+        {previewFootnotes.map((item) => (
+          <span key={item}>
+            <strong>{item}</strong>
+          </span>
+        ))}
       </div>
     </section>
   );
 }
 
-function ManagerDashboardPage({ metrics, leads, businessType = "detailing", onOpenLead }) {
+function ManagerDashboardPage({ metrics, leads, teamProfiles = [], businessType = "detailing", onOpenLead, onUpdateStatus, statusSavingId = null }) {
   const now = new Date();
   const dashboardCopy = getManagerDashboardCopy(businessType);
+  const detailerProfiles = useMemo(() => teamProfiles.filter((member) => member.role === "detailer"), [teamProfiles]);
 
   const overdueFollowUps = useMemo(
     () =>
@@ -12689,183 +18620,159 @@ function ManagerDashboardPage({ metrics, leads, businessType = "detailing", onOp
     }),
     [leads]
   );
+  const detailerWorkload = useMemo(
+    () =>
+      detailerProfiles.map((member) => {
+        const assignedLeads = leads.filter((lead) => lead.assigned_to === member.id);
+        return {
+          id: member.id,
+          name: member.full_name || "Мастер",
+          activeCount: assignedLeads.filter((lead) => getLeadStageKey(lead.status) === "in_progress").length,
+          doneCount: assignedLeads.filter((lead) =>
+            ["done", "delivered"].includes(getLeadStageKey(lead.status))
+          ).length,
+          totalCount: assignedLeads.length
+        };
+      }),
+    [detailerProfiles, leads]
+  );
 
   return (
-    <section className="page-stack">
-      <div className="page-header">
-        <div>
-          <h1>{dashboardCopy.title}</h1>
-          <p>{dashboardCopy.description}</p>
-        </div>
-        <div className="page-header-actions">
-          <NavLink to="/leads" className="button button-primary">
-            Открыть заявки
-          </NavLink>
-        </div>
+    <section className="page-stack" style={{ padding: 24, display: "grid", gap: 24 }}>
+      <div>
+        <h1 style={{ margin: "0 0 8px", fontSize: 28, fontWeight: 800, color: "var(--brand-text-strong)" }}>Заявки</h1>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--brand-text-muted)" }}>{dashboardCopy.description}</p>
       </div>
 
-      <div className="metrics-grid">
-        <MetricCard icon="НО" label="Новых заявок" value={metrics.newCount} accent />
-        <MetricCard icon="СК" label="Контакты сейчас" value={overdueFollowUps.length} />
-        <MetricCard icon="СГ" label="Работа на сегодня" value={todayQueue.length} />
-        <MetricCard icon="€" label="Месячная касса" value={formatCurrency(metrics.monthRevenue)} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+        <input
+          placeholder="Поиск по клиенту, услуге, номеру"
+          style={{ flex: "1 1 320px", height: 42, borderRadius: 999, border: "1px solid var(--brand-border)", padding: "0 16px", fontSize: 14, background: "var(--brand-surface)" }}
+        />
+        {[
+          { label: "Все", count: leads.length, active: true },
+          { label: "Новые", count: pipelineSummary.new },
+          { label: "В работе", count: pipelineSummary.in_progress },
+          { label: "Готово", count: pipelineSummary.done }
+        ].map((item) => (
+          <span
+            key={item.label}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              height: 38,
+              padding: "0 14px",
+              borderRadius: 999,
+              border: item.active ? "1px solid var(--brand-primary)" : "1px solid var(--brand-border)",
+              background: item.active ? "var(--brand-primary)" : "var(--brand-surface)",
+              color: item.active ? "var(--brand-on-primary-inverse)" : "var(--brand-text-muted)",
+              fontSize: 13,
+              fontWeight: 600
+            }}
+          >
+            {item.label} <strong>{item.count}</strong>
+          </span>
+        ))}
       </div>
 
-      <div className="manager-dashboard-grid">
-        <section className="surface-card">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow">Приоритет</span>
-              <h2>Нужно связаться сейчас</h2>
-            </div>
-          </div>
-
-          <div className="task-list">
-            {overdueFollowUps.length ? (
-              overdueFollowUps.slice(0, 6).map((lead) => (
-                <article key={lead.id} className="task-item">
-                  <div className="task-item-main">
-                    <MiniIcon label="СК" />
-                    <div>
-                      <strong>{formatClientName(lead.clients?.name) || "Клиент без имени"}</strong>
-                      <span>{formatServiceName(lead.services?.name || "Без услуги")}</span>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
+        {leads.length ? (
+          leads.slice(0, 10).map((lead) => {
+            const hasMaster = Boolean(lead.assigned_to && lead.assigned_detailer_name);
+            return (
+              <article
+                key={lead.id}
+                className="dashboard-lead-card"
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenLead(lead.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onOpenLead(lead.id);
+                  }
+                }}
+                style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-border)", borderRadius: 16, boxShadow: "0 1px 2px var(--shadow-color-soft)", padding: 16, display: "grid", gap: 14 }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: "var(--brand-text-strong)" }}>
+                      {[lead.clients?.car_make, lead.clients?.car_model].filter(Boolean).join(" ") || "Автомобиль уточняется"}
                     </div>
+                    <div style={{ marginTop: 4, fontSize: 13, color: "var(--brand-text-muted)" }}>{formatServiceName(lead.services?.name || "Услуга не выбрана")}</div>
                   </div>
-                  <div className="task-item-side manager-task-side">
-                    <StatusBadge status={lead.status} businessType={businessType} />
-                    <small>{formatDate(lead.follow_up_at)}</small>
-                    <NavLink to="/leads" className="table-link" onClick={() => onOpenLead(lead.id)}>
-                      Открыть
-                    </NavLink>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <div className="table-empty-state">Просроченных контактов сейчас нет. Очередь под контролем.</div>
-            )}
-          </div>
-        </section>
-
-        <section className="surface-card">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow">Сегодня</span>
-              <h2>{dashboardCopy.queueTitle}</h2>
-            </div>
-          </div>
-
-          <div className="data-table compact-table">
-            <div className="table-head manager-queue-head">
-              <span>Клиент</span>
-              <span>Услуга</span>
-              <span>Когда</span>
-              <span>Статус</span>
-              <span>Действие</span>
-            </div>
-            {todayQueue.length ? (
-              todayQueue.slice(0, 8).map((lead) => (
-                <div key={lead.id} className="table-body-row manager-queue-row">
-                  <span className="cell-strong">{formatClientName(lead.clients?.name) || "Без имени"}</span>
-                  <span>{formatServiceName(lead.services?.name)}</span>
-                  <span>{lead.follow_up_at ? formatDate(lead.follow_up_at) : formatPreferredSlot(lead.preferred_date, lead.preferred_time)}</span>
-                  <span>
-                    <StatusBadge status={lead.status} businessType={businessType} />
-                  </span>
-                  <span>
-                    <NavLink to="/leads" className="table-link" onClick={() => onOpenLead(lead.id)}>
-                      Открыть
-                    </NavLink>
-                  </span>
+                  <StatusBadge status={lead.status} businessType={businessType} />
                 </div>
-              ))
-            ) : (
-              <div className="table-empty-state">{dashboardCopy.queueEmpty}</div>
-            )}
-          </div>
-        </section>
-      </div>
 
-      <div className="manager-dashboard-grid">
-        <section className="surface-card">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow">Входящий поток</span>
-              <h2>{dashboardCopy.incomingTitle}</h2>
-            </div>
-          </div>
-
-          <div className="task-list">
-            {freshLeads.length ? (
-              freshLeads.slice(0, 6).map((lead) => (
-                <article key={lead.id} className="task-item">
-                  <div className="task-item-main">
-                    <MiniIcon label="НО" />
-                    <div>
-                      <strong>{formatClientName(lead.clients?.name) || "Клиент без имени"}</strong>
-                      <span>{lead.clients?.phone || "Телефон не указан"}</span>
+                <div style={{ borderTop: "1px solid var(--brand-border)", paddingTop: 14, display: "grid", gridTemplateColumns: "1.2fr 1fr auto", gap: 12, alignItems: "center" }}>
+                  {hasMaster ? (
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                      <Avatar name={lead.assigned_detailer_name} />
+                      <span style={{ fontSize: 13, color: "var(--brand-text-strong)" }}>{lead.assigned_detailer_name}</span>
                     </div>
-                  </div>
-                  <div className="task-item-side manager-task-side">
-                    <small>{formatShortDate(lead.created_at)}</small>
-                    <span className="amount-cell">{formatCurrency(getLeadAmount(lead))}</span>
-                    <NavLink to="/leads" className="table-link" onClick={() => onOpenLead(lead.id)}>
-                      Открыть
-                    </NavLink>
-                  </div>
-                </article>
-              ))
-            ) : (
-              <div className="table-empty-state">Новых заявок пока нет.</div>
-            )}
-          </div>
-        </section>
+                  ) : (
+                    <span style={{ fontSize: 13, color: "var(--state-warning)" }}>Не назначен</span>
+                  )}
+                  <span style={{ fontSize: 13, color: "var(--brand-text-muted)" }}>{lead.clients?.phone || "Телефон не указан"}</span>
+                  <span style={{ fontSize: 12, color: "var(--text-icon-muted)" }}>{lead.preferred_time || formatShortDate(lead.created_at)}</span>
+                </div>
 
-        <section className="surface-card month-summary-card">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow">Воронка</span>
-              <h2>{dashboardCopy.funnelTitle}</h2>
-            </div>
-          </div>
-
-          <div className="month-summary-grid">
-            <article className="month-summary-stat">
-              <strong>{pipelineSummary.new}</strong>
-              <span>Новые</span>
-            </article>
-            <article className="month-summary-stat">
-              <strong>{pipelineSummary.in_progress}</strong>
-              <span>В работе</span>
-            </article>
-            <article className="month-summary-stat">
-              <strong>{pipelineSummary.done}</strong>
-              <span>Готово</span>
-            </article>
-            <article className="month-summary-stat">
-              <strong>{pipelineSummary.delivered}</strong>
-              <span>Выдано</span>
-            </article>
-          </div>
-
-          <div className="manager-summary-foot">
-            <div className="manager-summary-line">
-              <span>Отменено</span>
-              <strong>{pipelineSummary.lost}</strong>
-            </div>
-            <div className="manager-summary-line">
-              <span>Средний чек месяца</span>
-              <strong>{formatCurrency(metrics.monthAverageTicket)}</strong>
-            </div>
-          </div>
-        </section>
+                <div style={{ display: "flex", gap: 8, marginTop: 2 }}>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onOpenLead(lead.id);
+                    }}
+                    style={{ flex: 1, height: 38, borderRadius: 10, border: "1px solid var(--brand-border)", background: "var(--brand-surface)", color: "var(--brand-text-strong)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 600 }}
+                  >
+                    Открыть
+                  </button>
+                  {!hasMaster ? (
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpenLead(lead.id);
+                      }}
+                      style={{ flex: 1, height: 38, borderRadius: 10, border: "1px solid var(--state-warning-border)", background: "var(--state-warning-bg)", color: "var(--state-warning)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 600 }}
+                    >
+                      Назначить мастера
+                    </button>
+                  ) : null}
+                  {typeof onUpdateStatus === "function" ? (
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      disabled={statusSavingId === lead.id}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onUpdateStatus(lead.id, getLeadStageKey(lead.status) === "in_progress" ? "done" : "in_progress");
+                      }}
+                      style={{ flex: 1, height: 38, borderRadius: 10, border: "1px solid var(--state-success-border)", background: "var(--state-success-bg)", color: "var(--state-success)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700 }}
+                    >
+                      {statusSavingId === lead.id ? "Сохраняем..." : getLeadStageKey(lead.status) === "in_progress" ? "Готово" : "В работу"}
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })
+        ) : (
+          <div className="table-empty-state">{dashboardCopy.queueEmpty}</div>
+        )}
       </div>
     </section>
   );
 }
 
-function DetailerDashboardPage({ metrics, leads, businessType = "detailing", onOpenLead }) {
+function DetailerDashboardPage({ metrics, leads, businessType = "detailing", onOpenLead, attachments = [], createLeadAttachment }) {
   const now = new Date();
   const dashboardCopy = getDetailerDashboardCopy(businessType);
+  const [uploadingSlot, setUploadingSlot] = useState("");
 
   const todayQueue = useMemo(
     () =>
@@ -12888,107 +18795,223 @@ function DetailerDashboardPage({ metrics, leads, businessType = "detailing", onO
   const activeLeads = useMemo(() => leads.filter((lead) => getLeadStageKey(lead.status) === "in_progress"), [leads]);
   const completedLeads = useMemo(() => leads.filter((lead) => getLeadStageKey(lead.status) === "done"), [leads]);
   const deliveredLeads = useMemo(() => leads.filter((lead) => getLeadStageKey(lead.status) === "delivered"), [leads]);
+  const highlightedLeads = useMemo(
+    () =>
+      leads
+        .filter((lead) => ["in_progress", "done", "waiting_client", "approval"].includes(getLeadStageKey(lead.status)))
+        .sort((left, right) => getLeadQueueTime(left) - getLeadQueueTime(right)),
+    [leads]
+  );
+  const attachmentsByLead = useMemo(() => {
+    const grouped = {};
+
+    attachments.forEach((attachment) => {
+      if (!attachment?.lead_id) {
+        return;
+      }
+
+      const stageKey = attachment.photo_stage === "before" ? "before" : "after";
+      if (!grouped[attachment.lead_id]) {
+        grouped[attachment.lead_id] = { before: [], after: [] };
+      }
+
+      grouped[attachment.lead_id][stageKey].push(attachment);
+    });
+
+    return grouped;
+  }, [attachments]);
+
+  async function handleDashboardAttachmentUpload(leadId, stageKey, file) {
+    if (!file || typeof createLeadAttachment !== "function") {
+      return;
+    }
+
+    const uploadKey = `${leadId}:${stageKey}`;
+    setUploadingSlot(uploadKey);
+
+    try {
+      await createLeadAttachment(leadId, file, true, stageKey);
+    } finally {
+      setUploadingSlot((current) => (current === uploadKey ? "" : current));
+    }
+  }
 
   return (
-    <section className="page-stack">
-      <div className="page-header">
-        <div>
-          <h1>{dashboardCopy.title}</h1>
-          <p>{dashboardCopy.description}</p>
-        </div>
-        <div className="page-header-actions">
-          <NavLink to="/leads" className="button button-primary">
-            Открыть заявки
-          </NavLink>
-        </div>
+    <section className="page-stack" style={{ padding: 24, display: "grid", gap: 24 }}>
+      <div>
+        <h1 style={{ margin: "0 0 8px", fontSize: 32, fontWeight: 800, color: "var(--brand-text-strong)" }}>Мои задачи сегодня</h1>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--brand-text-muted)" }}>
+          {formatDate(now.toISOString())} · <span style={{ color: "var(--brand-primary)" }}>{formatCarsCountLabel(activeLeads.length, " в работе")}</span>
+        </p>
       </div>
 
-      <div className="metrics-grid">
-        <MetricCard icon="НО" label="Новых назначений" value={metrics.newCount} accent />
-        <MetricCard icon="ВР" label="Сейчас в работе" value={activeLeads.length} />
-        <MetricCard icon="СГ" label="На сегодня" value={todayQueue.length} />
-        <MetricCard icon="ГО" label="Готово" value={completedLeads.length} />
-        <MetricCard icon="ВД" label="Выдано" value={deliveredLeads.length} />
-      </div>
-
-      <div className="manager-dashboard-grid">
-        <section className="surface-card">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow">Сегодня</span>
-              <h2>{dashboardCopy.todayTitle}</h2>
-            </div>
-          </div>
-
-          <div className="data-table compact-table">
-            <div className="table-head manager-queue-head">
-              <span>Клиент</span>
-              <span>Услуга</span>
-              <span>Когда</span>
-              <span>Статус</span>
-              <span>Действие</span>
-            </div>
-            {todayQueue.length ? (
-              todayQueue.slice(0, 8).map((lead) => (
-                <div key={lead.id} className="table-body-row manager-queue-row">
-                  <span className="cell-strong">{formatClientName(lead.clients?.name) || "Без имени"}</span>
-                  <span>{formatServiceName(lead.services?.name)}</span>
-                  <span>{lead.follow_up_at ? formatDate(lead.follow_up_at) : formatPreferredSlot(lead.preferred_date, lead.preferred_time)}</span>
-                <span>
-                  <StatusBadge status={lead.status} businessType={businessType} />
-                </span>
-                  <span>
-                    <NavLink to="/leads" className="table-link" onClick={() => onOpenLead(lead.id)}>
-                      Открыть
-                    </NavLink>
-                  </span>
+      {highlightedLeads.length ? (
+        <div style={{ display: "grid", gap: 16 }}>
+          {highlightedLeads.slice(0, 8).map((lead) => {
+            const stageKey = getLeadStageKey(lead.status);
+            const currentStep = stageKey === "done" || stageKey === "delivered" ? 2 : stageKey === "in_progress" ? 1 : 0;
+            const statusUrl = lead.public_status_token ? `/status/${lead.public_status_token}` : "";
+            const leadAttachments = attachmentsByLead[lead.id] || { before: [], after: [] };
+            return (
+              <article
+                key={lead.id}
+                style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-border)", borderRadius: 16, boxShadow: "0 1px 3px var(--shadow-color-soft)", padding: 20, display: "grid", gap: 18 }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+                  <div>
+                    <div style={{ fontSize: 24, fontWeight: 800, color: "var(--brand-text-strong)" }}>
+                      {[lead.clients?.car_make, lead.clients?.car_model].filter(Boolean).join(" ") || "Автомобиль уточняется"}
+                    </div>
+                    <div style={{ marginTop: 4, fontSize: 14, color: "var(--brand-text-muted)" }}>{formatServiceName(lead.services?.name || "Услуга не выбрана")}</div>
+                    <div style={{ marginTop: 6, fontSize: 12, color: "var(--text-icon-muted)" }}>
+                      Клиент: {getLeadClientDisplayName(lead) || "Без имени"} · принял {lead.preferred_time || formatShortDate(lead.created_at)}
+                    </div>
+                  </div>
+                  <div style={{ display: "grid", gap: 10, justifyItems: "end" }}>
+                    <StatusBadge status={lead.status} businessType={businessType} />
+                    {statusUrl ? (
+                      <NavLink
+                        to={statusUrl}
+                        style={{ height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid var(--brand-border)", color: "var(--brand-text-strong)", background: "var(--brand-surface)", display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 600 }}
+                      >
+                        Ссылка для клиента
+                      </NavLink>
+                    ) : null}
+                  </div>
                 </div>
-              ))
-            ) : (
-              <div className="table-empty-state">{dashboardCopy.todayEmpty}</div>
-            )}
-          </div>
-        </section>
 
-        <section className="surface-card month-summary-card">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow">Состояние</span>
-              <h2>{dashboardCopy.statusTitle}</h2>
-            </div>
-          </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
+                  {[
+                    { stage: "before", label: "Фото «до»" },
+                    { stage: "after", label: "Фото «после»" }
+                  ].map(({ stage, label }) => {
+                    const stageAttachments = leadAttachments[stage];
+                    const latestAttachment = stageAttachments[0] || null;
+                    const uploadKey = `${lead.id}:${stage}`;
+                    const isUploading = uploadingSlot === uploadKey;
 
-          <div className="month-summary-grid">
-            <article className="month-summary-stat">
-              <strong>{metrics.newCount}</strong>
-              <span>Новые</span>
-            </article>
-            <article className="month-summary-stat">
-              <strong>{activeLeads.length}</strong>
-              <span>В работе</span>
-            </article>
-            <article className="month-summary-stat">
-              <strong>{completedLeads.length}</strong>
-              <span>Готово</span>
-            </article>
-            <article className="month-summary-stat">
-              <strong>{deliveredLeads.length}</strong>
-              <span>Выдано</span>
-            </article>
-          </div>
+                    return (
+                    <label
+                      key={label}
+                      style={{
+                        border: "2px dashed var(--brand-border)",
+                        borderRadius: 16,
+                        padding: 20,
+                        textAlign: "center",
+                        background: latestAttachment ? "var(--brand-surface)" : "var(--brand-bg)",
+                        display: "grid",
+                        gap: 10,
+                        cursor: typeof createLeadAttachment === "function" ? "pointer" : "default"
+                      }}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "copy";
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        const file = event.dataTransfer?.files?.[0] || null;
+                        void handleDashboardAttachmentUpload(lead.id, stage, file);
+                      }}
+                    >
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: "none" }}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] || null;
+                          void handleDashboardAttachmentUpload(lead.id, stage, file);
+                          event.target.value = "";
+                        }}
+                      />
+                      {latestAttachment ? (
+                        <img
+                          src={latestAttachment.file_url}
+                          alt={`${label} по заявке`}
+                          style={{ width: "100%", height: 140, objectFit: "cover", borderRadius: 12, border: "1px solid var(--brand-border)" }}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div style={{ fontSize: 24, color: "var(--text-icon-muted)" }}>↑</div>
+                      )}
+                      <div style={{ fontSize: 14, fontWeight: 600, color: "var(--brand-text-muted)" }}>{label}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-icon-muted)" }}>
+                        {isUploading
+                          ? "Загружаем..."
+                          : latestAttachment
+                            ? `Последнее фото · ${formatDate(latestAttachment.created_at)} · видно клиенту`
+                            : "Перетащите или нажмите"}
+                      </div>
+                    </label>
+                    );
+                  })}
+                </div>
 
-          <div className="manager-summary-foot">
-            <div className="manager-summary-line">
-              <span>Открытых задач</span>
-              <strong>{metrics.openTasks}</strong>
-            </div>
-            <div className="manager-summary-line">
-              <span>Напоминаний</span>
-              <strong>{metrics.followUpCount}</strong>
-            </div>
-          </div>
-        </section>
-      </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {["Принял", "В работе", "Готово"].map((label, index) => {
+                    const done = index < currentStep;
+                    const active = index === currentStep;
+                    return (
+                      <Fragment key={label}>
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 8,
+                            height: 40,
+                            padding: "0 16px",
+                            borderRadius: 10,
+                            border: active ? "1px solid var(--brand-primary)" : done ? "1px solid var(--state-success-border)" : "1px solid var(--brand-border)",
+                            background: active ? "var(--brand-primary)" : done ? "var(--state-success-bg)" : "var(--brand-surface)",
+                            color: active ? "var(--brand-on-primary-inverse)" : done ? "var(--state-success)" : "var(--text-icon-muted)",
+                            fontSize: 14,
+                            fontWeight: 600
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 20,
+                              height: 20,
+                              borderRadius: 999,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              background: active ? "rgba(255,255,255,0.2)" : done ? "var(--state-success)" : "var(--brand-border)",
+                              color: active || done ? "var(--brand-on-primary-inverse)" : "var(--text-icon-muted)",
+                              fontSize: 11,
+                              fontWeight: 700
+                            }}
+                          >
+                            {done ? "✓" : index + 1}
+                          </span>
+                          {label}
+                        </span>
+                        {index < 2 ? <span style={{ flex: "0 0 24px", height: 2, background: index < currentStep ? "var(--state-success)" : "var(--brand-border)" }} /> : null}
+                      </Fragment>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <NavLink
+                    to="/leads"
+                    className="table-link"
+                    onClick={() => onOpenLead(lead.id)}
+                    style={{ fontSize: 13, fontWeight: 600, color: "var(--brand-primary)" }}
+                  >
+                    Открыть карточку заявки
+                  </NavLink>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div style={{ marginTop: 40, background: "var(--brand-surface)", border: "1px solid var(--brand-border)", borderRadius: 16, padding: "64px 24px", textAlign: "center" }}>
+          <div style={{ fontSize: 40, color: "var(--text-icon-muted)", marginBottom: 12 }}>◌</div>
+          <div style={{ fontSize: 18, color: "var(--brand-text-muted)" }}>Сегодня назначенных машин нет</div>
+          <div style={{ marginTop: 8, fontSize: 14, color: "var(--text-icon-muted)" }}>Новые заявки появятся здесь после назначения мастера</div>
+        </div>
+      )}
     </section>
   );
 }
@@ -13110,8 +19133,8 @@ function LeadCard({ lead, isActive, onClick }) {
   return (
     <button type="button" className={isActive ? "lead-kanban-card active" : "lead-kanban-card"} onClick={onClick}>
       <div className="lead-kanban-header">
-        <strong>{formatClientName(lead.clients?.name) || "Без имени"}</strong>
-        <Avatar name={formatClientName(lead.clients?.name) || "Клиент"} />
+        <strong>{getLeadClientDisplayName(lead) || "Без имени"}</strong>
+        <Avatar name={getLeadClientDisplayName(lead) || "Клиент"} />
       </div>
       <span>{formatServiceName(lead.services?.name || "Услуга не выбрана")}</span>
       <div className="lead-kanban-footer">
@@ -13147,10 +19170,17 @@ function LeadsPage({
   deleteAttachment,
   onPhoneAction
 }) {
+  const location = useLocation();
   const [search, setSearch] = useState("");
   const [showComposer, setShowComposer] = useState(false);
-  const businessTemplate = getBusinessTypeTemplate(businessType);
   const stageLabels = getStatusGroupLabels(businessType);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("new") === "1" && permissions.canCreateLead) {
+      setShowComposer(true);
+    }
+  }, [location.search, permissions.canCreateLead]);
 
   const filteredLeads = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -13158,14 +19188,14 @@ function LeadsPage({
       return leads;
     }
 
-    return leads.filter((lead) => {
-      const haystack = [
-        lead.clients?.name,
+      return leads.filter((lead) => {
+        const haystack = [
+        getLeadClientDisplayName(lead),
         lead.clients?.phone,
         lead.services?.name,
-        lead.comment,
+        sanitizeLeadComment(lead.comment),
         lead.car_plate
-      ]
+        ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -13206,7 +19236,6 @@ function LeadsPage({
       <div className="page-header">
         <div>
           <h1>Заявки</h1>
-          <p>Лента заявок, быстрый выбор клиента и рабочая карточка справа.</p>
         </div>
         <div className="page-header-actions">
           {permissions.canCreateLead ? (
@@ -13226,26 +19255,6 @@ function LeadsPage({
       {permissions.canCreateLead && showComposer ? (
         <NewLeadForm services={services} businessType={businessType} onCreateLead={createLead} creatingLead={creatingLead} />
       ) : null}
-      {permissions.canCreateLead && !showComposer ? (
-        <section className="surface-card compact-note-card composer-hint-card">
-          <span className="eyebrow">Быстрый ввод</span>
-          <h2>Новая заявка скрыта</h2>
-          <p>Откройте форму только когда нужно внести заявку вручную. Так список заявок и рабочая карточка остаются в фокусе во время звонков и обработки входящих обращений.</p>
-        </section>
-      ) : null}
-
-      <section className="surface-card compact-note-card pipeline-template-card">
-        <span className="eyebrow">Рабочий поток ниши</span>
-        <h2>{businessTypeLabels[businessType] || "Автосервис"}</h2>
-        <p>{businessTemplate.operationsFocus}</p>
-        <div className="pipeline-template-row">
-          {businessTemplate.statuses.map((status) => (
-            <span key={status} className="pipeline-template-chip">
-              {status}
-            </span>
-          ))}
-        </div>
-      </section>
 
       {!permissions.canCreateLead ? (
         <section className="surface-card compact-note-card">
@@ -13280,9 +19289,7 @@ function LeadsPage({
                       onClick={() => setSelectedLeadId(lead.id)}
                     />
                   ))
-                ) : (
-                  <div className="kanban-empty">{leads.length ? "Нет карточек в этой колонке." : emptyMessage}</div>
-                )}
+                ) : <div className="kanban-empty">{emptyMessage}</div>}
               </div>
             </section>
           ))}
@@ -13367,6 +19374,7 @@ function LeadDetailCard({
   const [togglingAttachmentId, setTogglingAttachmentId] = useState(null);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
   const [advancedStatusInput, setAdvancedStatusInput] = useState("");
+  const [detailTab, setDetailTab] = useState("history");
 
   useEffect(() => {
     setNote("");
@@ -13530,7 +19538,18 @@ function LeadDetailCard({
     }
   }
 
-  const noteEvents = leadEvents.filter((eventItem) => eventItem.type === "note_added");
+  const visibleLeadEvents = useMemo(
+    () =>
+      leadEvents.filter((eventItem) => {
+        if (eventItem.type !== "note_added") {
+          return true;
+        }
+
+        return Boolean(sanitizeLeadComment(eventItem.note));
+      }),
+    [leadEvents]
+  );
+  const noteEvents = visibleLeadEvents.filter((eventItem) => eventItem.type === "note_added");
   const assignedDetailer = (detailerProfiles || []).find((member) => member.id === lead.assigned_to) || null;
   const totalAmount = getLeadAmount(lead);
   const paidAmount = getLeadPaidAmount(lead);
@@ -13538,6 +19557,7 @@ function LeadDetailCard({
   const currentStageKey = getLeadStageKey(lead.status);
   const primaryStageLabels = getStatusGroupLabels(businessType);
   const detailedStatusOptions = getDetailedStatusOptions(businessType);
+  const visibleClientComment = sanitizeLeadComment(lead.comment);
 
   function getPrimaryStageStatus(stageKey) {
     if (stageKey === "new") {
@@ -13558,8 +19578,32 @@ function LeadDetailCard({
 
     return "in_progress";
   }
-  const businessTemplate = getBusinessTypeTemplate(businessType);
-  const stageGuidance = getBusinessTypeStageGuidance(businessType, lead.status);
+  const repeatVisitSummary = (() => {
+    if (!lead.follow_up_at) {
+      return "";
+    }
+
+    const followUpDate = new Date(lead.follow_up_at);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfFollowUp = new Date(followUpDate);
+    startOfFollowUp.setHours(0, 0, 0, 0);
+    const diffInDays = Math.round((startOfFollowUp.getTime() - startOfToday.getTime()) / 86400000);
+
+    if (diffInDays < 0) {
+      return `Reminder уже просрочен: ${formatDate(lead.follow_up_at)}. Эту заявку пора вернуть в активный контакт.`;
+    }
+
+    if (diffInDays === 0) {
+      return `Reminder стоит на сегодня: ${formatDate(lead.follow_up_at)}. Follow-up уже виден в CRM как приоритетный контакт.`;
+    }
+
+    if (diffInDays === 1) {
+      return `Reminder стоит на завтра: ${formatDate(lead.follow_up_at)}. Повторный визит зафиксирован и ждёт контакта.`;
+    }
+
+    return `Следующий repeat visit reminder: ${formatDate(lead.follow_up_at)}. Он уже сохранён в CRM по этой заявке.`;
+  })();
   const statusControls = permissions.canEditLead ? (
     <div className="lead-status-controls">
       <div className="status-primary-row">
@@ -13580,7 +19624,11 @@ function LeadDetailCard({
 
       <div className="status-advanced-row">
         <span>Детальный этап</span>
-        <select value={advancedStatusInput} onChange={(event) => setAdvancedStatusInput(event.target.value)}>
+        <select
+          aria-label="Детальный этап заявки"
+          value={advancedStatusInput}
+          onChange={(event) => setAdvancedStatusInput(event.target.value)}
+        >
           <option value="">Не выбран</option>
           {detailedStatusOptions.map((option) => (
             <option key={option.value} value={option.value}>
@@ -13604,10 +19652,10 @@ function LeadDetailCard({
     <section className="surface-card detail-card">
       <div className="client-hero">
         <div className="client-hero-main">
-          <Avatar name={formatClientName(lead.clients?.name)} large />
+          <Avatar name={getLeadClientDisplayName(lead) || "Клиент"} large />
           <div>
             <span className="eyebrow">Карточка заявки</span>
-            <h2>{formatClientName(lead.clients?.name) || "Клиент без имени"}</h2>
+            <h2>{getLeadClientDisplayName(lead) || "Клиент без имени"}</h2>
             <p>{lead.clients?.phone || "Без телефона"}</p>
           </div>
         </div>
@@ -13678,7 +19726,11 @@ function LeadDetailCard({
           <div className="detail-card-item block">
             <span>Назначение мастера</span>
             <form className="followup-form" onSubmit={handleAssigneeSubmit}>
-              <select value={assigneeInput} onChange={(event) => setAssigneeInput(event.target.value)}>
+              <select
+                aria-label="Мастер по заявке"
+                value={assigneeInput}
+                onChange={(event) => setAssigneeInput(event.target.value)}
+              >
                 <option value="">Не назначен</option>
                 {(detailerProfiles || []).map((member) => (
                   <option key={member.id} value={member.id}>
@@ -13696,28 +19748,6 @@ function LeadDetailCard({
             </form>
           </div>
         ) : null}
-
-        <div className="detail-card-item block">
-          <span>Рекомендуемый поток</span>
-          <p>{businessTemplate.workflow}</p>
-          <div className="pipeline-template-row">
-            {businessTemplate.statuses.map((status) => (
-              <span key={status} className="pipeline-template-chip">
-                {status}
-              </span>
-            ))}
-          </div>
-          <div className="pipeline-guidance-box">
-            <div className="pipeline-guidance-item">
-              <small>Сейчас</small>
-              <strong>{stageGuidance.now}</strong>
-            </div>
-            <div className="pipeline-guidance-item">
-              <small>Следующий шаг</small>
-              <strong>{stageGuidance.next}</strong>
-            </div>
-          </div>
-        </div>
 
         {permissions.canEditLead ? (
           <div className="detail-card-item block">
@@ -13742,6 +19772,7 @@ function LeadDetailCard({
             </div>
             <form className="followup-form payment-form" onSubmit={handlePaymentSubmit}>
               <select
+                aria-label="Статус оплаты"
                 value={paymentStatusInput}
                 onChange={(event) => {
                   const nextValue = event.target.value;
@@ -13759,7 +19790,11 @@ function LeadDetailCard({
                   </option>
                 ))}
               </select>
-              <select value={paymentMethodInput} onChange={(event) => setPaymentMethodInput(event.target.value)}>
+              <select
+                aria-label="Способ оплаты"
+                value={paymentMethodInput}
+                onChange={(event) => setPaymentMethodInput(event.target.value)}
+              >
                 <option value="">Способ оплаты</option>
                 {paymentMethodOptions.map((option) => (
                   <option key={option} value={option}>
@@ -13790,8 +19825,8 @@ function LeadDetailCard({
           <div className="detail-card-item block">
             <span>Ссылка для клиента</span>
             <div className="public-status-link-row">
-              <input readOnly value={`${window.location.origin}/status/${lead.public_status_token}`} />
-              <button type="button" className="button button-outline" onClick={handleCopyStatusLink}>
+              <input aria-label="Публичная ссылка статуса заявки" readOnly value={`${window.location.origin}/status/${lead.public_status_token}`} />
+              <button type="button" className="button button-outline" aria-label="Скопировать публичную ссылку статуса заявки" onClick={handleCopyStatusLink}>
                 {copiedStatusLink ? "Скопировано" : "Копировать"}
               </button>
             </div>
@@ -13805,10 +19840,12 @@ function LeadDetailCard({
           </div>
         ) : null}
 
-        <div className="detail-card-item block">
-          <span>Комментарий клиента</span>
-          <p>{lead.comment || "Комментарий не добавлен."}</p>
-        </div>
+        {visibleClientComment ? (
+          <div className="detail-card-item block">
+            <span>Комментарий клиента</span>
+            <p>{visibleClientComment}</p>
+          </div>
+        ) : null}
 
         <div className="detail-card-item block">
           <span>Фото по заявке</span>
@@ -13850,7 +19887,7 @@ function LeadDetailCard({
               {attachments.map((attachment) => (
                 <article key={attachment.id} className="attachment-card">
                   <a href={attachment.file_url} target="_blank" rel="noreferrer" className="attachment-preview">
-                    <img src={attachment.file_url} alt="Фото по заявке" className="attachment-image" />
+                    <img src={attachment.file_url} alt="Фото по заявке" className="attachment-image" loading="lazy" />
                   </a>
                   <div className="attachment-meta">
                     <strong>{photoStageLabels[attachment.photo_stage || "after"] || "После"}</strong>
@@ -13892,19 +19929,36 @@ function LeadDetailCard({
         </div>
       </div>
 
-      <div className="detail-tabs">
-        <button type="button" className="tab-button active">
+      <div className="detail-tabs" role="tablist" aria-label="История и заметки заявки">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={detailTab === "history"}
+          className={detailTab === "history" ? "tab-button active" : "tab-button"}
+          onClick={() => setDetailTab("history")}
+        >
           История
         </button>
-        <button type="button" className="tab-button">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={detailTab === "notes"}
+          className={detailTab === "notes" ? "tab-button active" : "tab-button"}
+          onClick={() => setDetailTab("notes")}
+        >
           Заметки
         </button>
       </div>
 
-      {permissions.canEditLead ? (
+      {detailTab === "history" && permissions.canEditLead ? (
         <div className="followup-toolbar">
           <form className="followup-form" onSubmit={handleFollowUpSubmit}>
-            <input type="datetime-local" value={followUpInput} onChange={(event) => setFollowUpInput(event.target.value)} />
+            <input
+              type="datetime-local"
+              aria-label="Дата и время следующего контакта"
+              value={followUpInput}
+              onChange={(event) => setFollowUpInput(event.target.value)}
+            />
             <button type="submit" className="button button-primary" disabled={savingFollowUp}>
               {savingFollowUp ? "Сохраняем..." : "Сохранить следующий контакт"}
             </button>
@@ -13925,12 +19979,13 @@ function LeadDetailCard({
               </button>
             ))}
           </div>
+          {repeatVisitSummary ? <p className="repeat-visit-note">{repeatVisitSummary}</p> : null}
         </div>
-      ) : (
+      ) : detailTab === "history" ? (
         <p className="hint-text">У мастера только просмотр. Статус, следующий контакт и заметки изменяются менеджером или директором.</p>
-      )}
+      ) : null}
 
-      {permissions.canEditLead ? (
+      {detailTab === "notes" && permissions.canEditLead ? (
         <form className="note-composer" onSubmit={handleAddNote}>
           <label>
             Внутренняя заметка
@@ -13942,16 +19997,18 @@ function LeadDetailCard({
         </form>
       ) : null}
 
-      <div className="timeline-shell">
+      {detailTab === "history" ? (
+        <div className="timeline-shell single-column">
         <div className="timeline-column">
-          {leadEvents.length ? (
-            leadEvents.map((item) => <TimelineEvent key={item.id} item={item} currentUserName={currentUserName} />)
+          {visibleLeadEvents.length ? (
+            visibleLeadEvents.map((item) => <TimelineEvent key={item.id} item={item} currentUserName={currentUserName} />)
           ) : (
             <div className="timeline-empty">История появится здесь после первых изменений по заявке.</div>
           )}
         </div>
-
-        <aside className="notes-sidebar">
+        </div>
+      ) : (
+        <aside className="notes-sidebar notes-panel">
           <div className="notes-sidebar-head">
             <strong>Заметки</strong>
             <span>{noteEvents.length}</span>
@@ -13959,7 +20016,7 @@ function LeadDetailCard({
           {noteEvents.length ? (
             noteEvents.map((item) => (
               <article key={item.id} className="note-card">
-                <p>{item.note}</p>
+                <p>{sanitizeLeadComment(item.note)}</p>
                 <small>{formatDate(item.created_at)}</small>
               </article>
             ))
@@ -13967,7 +20024,7 @@ function LeadDetailCard({
             <div className="notes-empty">Пока нет внутренних заметок.</div>
           )}
         </aside>
-      </div>
+      )}
     </section>
   );
 }
@@ -13978,6 +20035,11 @@ function ClientsPage({ clients, leads, leadEvents, businessType = "detailing", o
   const pageCopy = getClientsPageCopy(businessType);
 
   useEffect(() => {
+    if (!clients.length) {
+      setSelectedClientId(null);
+      return;
+    }
+
     if (!selectedClientId && clients[0]?.id) {
       setSelectedClientId(clients[0].id);
     }
@@ -13990,7 +20052,18 @@ function ClientsPage({ clients, leads, leadEvents, businessType = "detailing", o
   );
   const clientLeadIds = useMemo(() => new Set(clientLeads.map((lead) => lead.id)), [clientLeads]);
   const clientEvents = useMemo(
-    () => leadEvents.filter((eventItem) => clientLeadIds.has(eventItem.lead_id)),
+    () =>
+      leadEvents.filter((eventItem) => {
+        if (!clientLeadIds.has(eventItem.lead_id)) {
+          return false;
+        }
+
+        if (eventItem.type !== "note_added") {
+          return true;
+        }
+
+        return Boolean(sanitizeLeadComment(eventItem.note));
+      }),
     [leadEvents, clientLeadIds]
   );
   const clientNotes = clientEvents.filter((item) => item.type === "note_added");
@@ -14004,135 +20077,141 @@ function ClientsPage({ clients, leads, leadEvents, businessType = "detailing", o
         </div>
       </div>
 
-      <div className="clients-layout">
-        <section className="surface-card client-list-card">
-          <div className="section-title compact">
-            <h2>{pageCopy.listTitle}</h2>
-          </div>
-          <div className="client-list">
-            {clients.map((client) => (
-              <button
-                type="button"
-                key={client.id}
-                className={client.id === selectedClient?.id ? "client-list-item active" : "client-list-item"}
-                onClick={() => setSelectedClientId(client.id)}
-              >
-                <Avatar name={formatClientName(client.name)} />
-                <div>
-                  <strong>{formatClientName(client.name)}</strong>
-                  <span>{client.phone}</span>
-                </div>
-              </button>
-            ))}
-          </div>
+      {!clients.length ? (
+        <section className="surface-card">
+          <div className="table-empty-state">Пока нет клиентов — они появятся после первой заявки.</div>
         </section>
-
-        <section className="surface-card client-detail-card">
-          {selectedClient ? (
-            <>
-              <div className="client-hero">
-                <div className="client-hero-main">
-                  <Avatar name={formatClientName(selectedClient.name)} large />
+      ) : (
+        <div className="clients-layout">
+          <section className="surface-card client-list-card">
+            <div className="section-title compact">
+              <h2>{pageCopy.listTitle}</h2>
+            </div>
+            <div className="client-list">
+              {clients.map((client) => (
+                <button
+                  type="button"
+                  key={client.id}
+                  className={client.id === selectedClient?.id ? "client-list-item active" : "client-list-item"}
+                  onClick={() => setSelectedClientId(client.id)}
+                >
+                  <Avatar name={formatClientName(client.name)} />
                   <div>
-                    <span className="eyebrow">{pageCopy.cardTitle}</span>
-                    <h2>{formatClientName(selectedClient.name)}</h2>
-                    <p>{selectedClient.phone || "Телефон не указан"}</p>
+                    <strong>{formatClientName(client.name)}</strong>
+                    <span>{client.phone}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="surface-card client-detail-card">
+            {selectedClient ? (
+              <>
+                <div className="client-hero">
+                  <div className="client-hero-main">
+                    <Avatar name={formatClientName(selectedClient.name)} large />
+                    <div>
+                      <span className="eyebrow">{pageCopy.cardTitle}</span>
+                      <h2>{formatClientName(selectedClient.name)}</h2>
+                      <p>{selectedClient.phone || "Телефон не указан"}</p>
+                    </div>
+                  </div>
+                  <div className="client-hero-actions">
+                    <button type="button" className="button button-outline" onClick={() => onPhoneAction?.(selectedClient.phone)}>
+                      Позвонить
+                    </button>
+                    <a
+                      className="button button-outline"
+                      href={selectedClient.phone ? getWhatsAppUrl(selectedClient.phone) : "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Написать
+                    </a>
+                    <NavLink to="/leads" className="button button-primary">
+                      Новая заявка
+                    </NavLink>
                   </div>
                 </div>
-                <div className="client-hero-actions">
-                  <button type="button" className="button button-outline" onClick={() => onPhoneAction?.(selectedClient.phone)}>
-                    Позвонить
-                  </button>
-                  <a
-                    className="button button-outline"
-                    href={selectedClient.phone ? getWhatsAppUrl(selectedClient.phone) : "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Написать
-                  </a>
-                  <NavLink to="/leads" className="button button-primary">
-                    Новая заявка
-                  </NavLink>
+
+                <div className="detail-tabs">
+                  {clientTabs.map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      className={activeTab === tab ? "tab-button active" : "tab-button"}
+                      onClick={() => setActiveTab(tab)}
+                    >
+                      {tab === "history" ? "История" : tab === "leads" ? "Заявки" : "Заметки"}
+                    </button>
+                  ))}
                 </div>
-              </div>
 
-              <div className="detail-tabs">
-                {clientTabs.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    className={activeTab === tab ? "tab-button active" : "tab-button"}
-                    onClick={() => setActiveTab(tab)}
-                  >
-                    {tab === "history" ? "История" : tab === "leads" ? "Заявки" : "Заметки"}
-                  </button>
-                ))}
-              </div>
-
-              {activeTab === "history" ? (
-                <div className="timeline-column">
-                  {clientEvents.length ? (
-                    clientEvents.map((item) => <TimelineEvent key={item.id} item={item} currentUserName="Команда" />)
-                  ) : (
-                    <div className="timeline-empty">{pageCopy.emptyHistory}</div>
-                  )}
-                </div>
-              ) : null}
-
-              {activeTab === "leads" ? (
-                <div className="data-table compact-table">
-                  <div className="table-head">
-                    <span>Заявка</span>
-                    <span>Услуга</span>
-                    <span>Статус</span>
-                    <span>Дата</span>
-                    <span>Сумма</span>
-                    <span>Действие</span>
+                {activeTab === "history" ? (
+                  <div className="timeline-column">
+                    {clientEvents.length ? (
+                      clientEvents.map((item) => <TimelineEvent key={item.id} item={item} currentUserName="Команда" />)
+                    ) : (
+                      <div className="timeline-empty">{pageCopy.emptyHistory}</div>
+                    )}
                   </div>
-                  {clientLeads.length ? (
-                    clientLeads.map((lead) => (
-                      <div key={lead.id} className="table-body-row">
-                        <span className="cell-strong">{formatClientName(selectedClient.name)}</span>
-                        <span>{formatServiceName(lead.services?.name)}</span>
-                        <span>
-                          <StatusBadge status={lead.status} businessType={businessType} />
-                        </span>
-                        <span>{formatShortDate(lead.created_at)}</span>
-                        <span className="amount-cell">{formatCurrency(getLeadAmount(lead))}</span>
-                        <span>
-                          <NavLink to="/leads" className="table-link">
-                            Открыть
-                          </NavLink>
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="table-empty-state">{pageCopy.emptyLeads}</div>
-                  )}
-                </div>
-              ) : null}
+                ) : null}
 
-              {activeTab === "notes" ? (
-                <div className="notes-grid">
-                  {clientNotes.length ? (
-                    clientNotes.map((item) => (
-                      <article key={item.id} className="note-card">
-                        <p>{item.note}</p>
-                        <small>{formatDate(item.created_at)}</small>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="notes-empty">Внутренних заметок по клиенту пока нет.</div>
-                  )}
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="table-empty-state">Клиенты пока не загружены.</div>
-          )}
-        </section>
-      </div>
+                {activeTab === "leads" ? (
+                  <div className="data-table compact-table">
+                    <div className="table-head">
+                      <span>Заявка</span>
+                      <span>Услуга</span>
+                      <span>Статус</span>
+                      <span>Дата</span>
+                      <span>Сумма</span>
+                      <span>Действие</span>
+                    </div>
+                    {clientLeads.length ? (
+                      clientLeads.map((lead) => (
+                        <div key={lead.id} className="table-body-row">
+                          <span className="cell-strong">{formatClientName(selectedClient.name)}</span>
+                          <span>{formatServiceName(lead.services?.name)}</span>
+                          <span>
+                            <StatusBadge status={lead.status} businessType={businessType} />
+                          </span>
+                          <span>{formatShortDate(lead.created_at)}</span>
+                          <span className="amount-cell">{formatCurrency(getLeadAmount(lead))}</span>
+                          <span>
+                            <NavLink to="/leads" className="table-link">
+                              Открыть
+                            </NavLink>
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="table-empty-state">{pageCopy.emptyLeads}</div>
+                    )}
+                  </div>
+                ) : null}
+
+                {activeTab === "notes" ? (
+                  <div className="notes-grid">
+                    {clientNotes.length ? (
+                      clientNotes.map((item) => (
+                        <article key={item.id} className="note-card">
+                          <p>{sanitizeLeadComment(item.note)}</p>
+                          <small>{formatDate(item.created_at)}</small>
+                        </article>
+                      ))
+                    ) : (
+                      <div className="notes-empty">Внутренних заметок по клиенту пока нет.</div>
+                    )}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="table-empty-state">Клиенты пока не загружены.</div>
+            )}
+          </section>
+        </div>
+      )}
     </section>
   );
 }
@@ -14152,19 +20231,19 @@ function TasksPage({ leads, businessType = "detailing" }) {
       <div className="page-header">
         <div>
           <h1>{pageCopy.title}</h1>
-          <p>{pageCopy.description}</p>
+          {tasks.length ? <p>{`${tasks.length} задач`}</p> : null}
         </div>
       </div>
 
-      <section className="surface-card">
+      <section className="surface-card" style={{ alignSelf: "start", maxWidth: 980 }}>
         <div className="task-list">
           {tasks.length ? (
             tasks.map((lead) => (
               <article key={lead.id} className="task-item">
                 <div className="task-item-main">
-                  <MiniIcon label="TK" />
+                  <Avatar name={getLeadClientDisplayName(lead) || "Клиент"} />
                   <div>
-                    <strong>{lead.clients?.name || "Клиент без имени"}</strong>
+                    <strong>{getLeadClientDisplayName(lead) || "Клиент без имени"}</strong>
                     <span>{formatServiceName(lead.services?.name || "Без услуги")}</span>
                   </div>
                 </div>
@@ -14175,7 +20254,7 @@ function TasksPage({ leads, businessType = "detailing" }) {
               </article>
             ))
           ) : (
-            <div className="table-empty-state">{pageCopy.empty}</div>
+            <div className="table-empty-state">Открытых задач нет</div>
           )}
         </div>
       </section>
@@ -14759,6 +20838,7 @@ function LiveSettingsPage({
 
 function ProtectedApp({ session, onSignOut }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [loading, setLoading] = useState(true);
   const [leads, setLeads] = useState([]);
   const [clients, setClients] = useState([]);
@@ -15304,6 +21384,9 @@ function ProtectedApp({ session, onSignOut }) {
     setError("");
     setSaveMessage("");
     setStatusSavingId(leadId);
+    const statusBusinessType = currentCompany?.business_type || "detailing";
+    const previousStatusLabel = formatStatusLabel(previousLead.status, statusBusinessType);
+    const nextStatusLabel = formatStatusLabel(nextStatus, statusBusinessType);
 
     try {
       const { error: updateError } = await updateLeadStatusRecord(supabase, leadId, nextStatus, scopedCompanyId);
@@ -15318,10 +21401,12 @@ function ProtectedApp({ session, onSignOut }) {
         lead_id: leadId,
         company_id: scopedCompanyId,
         type: "status_changed",
-        note: `Статус изменён с "${statusLabels[previousLead.status] || previousLead.status}" на "${statusLabels[nextStatus] || nextStatus}"`,
+        note: `Статус изменён с "${previousStatusLabel}" на "${nextStatusLabel}"`,
         payload: {
           from: previousLead.status,
-          to: nextStatus
+          to: nextStatus,
+          from_label: previousStatusLabel,
+          to_label: nextStatusLabel
         },
         created_by: session.user.id
       });
@@ -15345,7 +21430,7 @@ function ProtectedApp({ session, onSignOut }) {
         }
       }
 
-      setSaveMessage(`Статус обновлён: ${statusLabels[nextStatus] || nextStatus}.${notificationSuffix}`);
+      setSaveMessage(`Статус обновлён: ${nextStatusLabel}.${notificationSuffix}`);
     } finally {
       setStatusSavingId(null);
     }
@@ -15920,6 +22005,18 @@ function ProtectedApp({ session, onSignOut }) {
     const ownerEmail = String(getDemoRequestCommerceSnapshot(request).ownerEmail || "").trim().toLowerCase();
     const ownerName = String(request?.name || "").trim() || `${company?.name || "Company"} ${roleLabels.owner}`;
 
+    return ensureOwnerAccessForEmail(company, {
+      ownerEmail,
+      ownerName,
+      createdNote: "Owner login создан автоматически из onboarding lead",
+      reusedNote: "Аккаунт уже существовал, owner привязан к компании"
+    });
+  }
+
+  async function ensureOwnerAccessForEmail(company, options = {}) {
+    const ownerEmail = String(options.ownerEmail || "").trim().toLowerCase();
+    const ownerName = String(options.ownerName || "").trim() || `${company?.name || "Company"} ${roleLabels.owner}`;
+
     if (!company?.id || !ownerEmail) {
       return { skipped: true };
     }
@@ -15969,7 +22066,7 @@ function ProtectedApp({ session, onSignOut }) {
           password: "",
           full_name: existingProfile.full_name || ownerName,
           created_at: new Date().toISOString(),
-          note: "Аккаунт уже существовал, owner привязан к компании"
+          note: options.reusedNote || "Аккаунт уже существовал, owner привязан к компании"
         }
       };
     }
@@ -15991,7 +22088,7 @@ function ProtectedApp({ session, onSignOut }) {
         password: credentials.password,
         full_name: credentials.full_name,
         created_at: new Date().toISOString(),
-        note: "Owner login создан автоматически из onboarding lead"
+        note: options.createdNote || "Owner login создан автоматически из onboarding lead"
       }
     };
   }
@@ -16319,6 +22416,15 @@ function ProtectedApp({ session, onSignOut }) {
   const permissions = currentCompanyIsReadOnly
     ? { ...basePermissions, canCreateLead: false, canEditLead: false }
     : basePermissions;
+  const pageHead = useMemo(
+    () =>
+      buildAppPageHead(location.pathname, {
+        role: isPlatformAdmin ? "creator" : role,
+        businessType: currentCompany?.business_type || "detailing",
+        companyName: currentCompany?.name || ""
+      }),
+    [currentCompany?.business_type, currentCompany?.name, isPlatformAdmin, location.pathname, role]
+  );
   const currentCompanyReadOnlyMessage = getCompanyReadOnlyMessage(currentCompany);
   const accessibleCompanyIds = useMemo(
     () => new Set(companyMemberships.map((membership) => membership.company_id).filter(Boolean)),
@@ -16769,24 +22875,35 @@ function ProtectedApp({ session, onSignOut }) {
       }
 
       if (!data?.id) {
-        throw new Error("Не удалось создать real owner lead.");
+        throw new Error("Не удалось создать ручной лид.");
       }
 
       setPlatformDemoRequests((current) => [data, ...current]);
-      setSaveMessage("Реальный owner lead добавлен в creator queue.");
+      setSaveMessage("Ручной лид добавлен в очередь creator.");
       return data;
     } catch (createError) {
-      setError(createError.message || "Не удалось создать real owner lead.");
+      setError(createError.message || "Не удалось создать ручной лид.");
       return null;
     }
   }
 
   async function seedCompanyServicePack(companyId, businessType = "detailing", existingServicesOverride = null) {
     const presets = getDemoServicePresets(businessType || "detailing");
-    const existingServices = existingServicesOverride || services.filter((service) => service.company_id === companyId);
+    const useProvidedServices = Array.isArray(existingServicesOverride) && existingServicesOverride.length > 0;
+    const existingServices = useProvidedServices ? existingServicesOverride : null;
+    const { data: dbServices, error: dbServicesError } = await supabase
+      .from("services")
+      .select("id, company_id, name, base_price, duration_minutes, is_active")
+      .eq("company_id", companyId);
+
+    if (dbServicesError) {
+      throw dbServicesError;
+    }
+
+    const currentServices = [...(existingServices || dbServices || [])];
 
     for (const preset of presets) {
-      const existing = existingServices.find((service) => String(service.name || "").toLowerCase() === preset.name.toLowerCase());
+      const existing = currentServices.find((service) => String(service.name || "").toLowerCase() === preset.name.toLowerCase());
 
       if (existing) {
         const { error: updateError } = await supabase
@@ -16803,19 +22920,157 @@ function ProtectedApp({ session, onSignOut }) {
           throw updateError;
         }
       } else {
-        const { error: insertError } = await supabase.from("services").insert({
-          company_id: companyId,
-          name: preset.name,
-          base_price: preset.base_price,
-          duration_minutes: preset.duration_minutes,
-          is_active: true
-        });
+        const { data: insertedService, error: insertError } = await supabase
+          .from("services")
+          .insert({
+            company_id: companyId,
+            name: preset.name,
+            base_price: preset.base_price,
+            duration_minutes: preset.duration_minutes,
+            is_active: true
+          })
+          .select("id, company_id, name, base_price, duration_minutes, is_active")
+          .maybeSingle();
 
         if (insertError) {
           throw insertError;
         }
+
+        if (insertedService) {
+          currentServices.push(insertedService);
+        }
       }
     }
+  }
+
+  async function bootstrapPlatformCompany({
+    companyName,
+    ownerEmail,
+    ownerName = "",
+    planCode = "starter",
+    billingType = "manual",
+    businessType = "detailing",
+    contactPhone = null,
+    sourceLabel = "creator platform company form",
+    request = null,
+    companyStatus = "active",
+    subscriptionBillingStatus = null,
+    priceMonthly = null,
+    trialEndsAt = null,
+    renewsAt = null,
+    notes = null
+  }) {
+    const normalizedCompanyName = String(companyName || "").trim();
+    const normalizedOwnerEmail = String(ownerEmail || "").trim().toLowerCase();
+    const normalizedPlanCode = ["starter", "pro", "studio"].includes(planCode) ? planCode : "starter";
+    const normalizedBillingType = billingType === "automatic" ? "automatic" : "manual";
+    const normalizedBusinessType = businessType || "detailing";
+
+    if (!normalizedCompanyName) {
+      throw new Error("Введите название компании.");
+    }
+
+    if (!normalizedOwnerEmail) {
+      throw new Error("Введите email владельца.");
+    }
+
+    const companyPayload = {
+      name: normalizedCompanyName,
+      slug: makeUniqueCompanySlug(normalizedCompanyName, companies),
+      is_demo: false,
+      business_type: normalizedBusinessType,
+      contact_phone: contactPhone?.trim() || null,
+      contact_email: normalizedOwnerEmail,
+      plan_code: normalizedPlanCode,
+      status: companyStatus || "active"
+    };
+
+    const { data: createdCompany, error: companyError } = await supabase
+      .from("companies")
+      .insert(companyPayload)
+      .select("id, name, slug, is_demo, business_type, status, contact_phone, contact_email, plan_code, created_at")
+      .maybeSingle();
+
+    if (companyError) {
+      throw companyError;
+    }
+
+    if (!createdCompany?.id) {
+      throw new Error("Не удалось создать компанию.");
+    }
+
+    const subscriptionPayload = {
+      company_id: createdCompany.id,
+      plan_code: normalizedPlanCode,
+      billing_status: subscriptionBillingStatus || (normalizedBillingType === "automatic" ? "active" : "manual"),
+      price_monthly: priceMonthly == null || Number.isNaN(Number(priceMonthly)) ? null : Number(priceMonthly),
+      starts_at: new Date().toISOString(),
+      trial_ends_at: trialEndsAt || null,
+      renews_at: renewsAt || (normalizedBillingType === "manual" ? getNextIsoOffset(30) : null),
+      ends_at: null,
+      notes: notes || [`Source: ${sourceLabel}`, `Owner email: ${normalizedOwnerEmail}`].filter(Boolean).join(" | ")
+    };
+
+    const { data: createdSubscription, error: subscriptionError } = await supabase
+      .from("company_subscriptions")
+      .insert(subscriptionPayload)
+      .select("*")
+      .maybeSingle();
+
+    if (subscriptionError) {
+      throw subscriptionError;
+    }
+
+    if (createdSubscription?.id) {
+      const { data: subscriptionEvent, error: eventError } = await supabase
+        .from("company_subscription_events")
+        .insert({
+          company_id: createdCompany.id,
+          subscription_id: createdSubscription.id,
+          event_type: "created",
+          note: `Подписка создана из ${formatPlatformSourceLabel(sourceLabel)}.`,
+          payload: {
+            status: createdCompany.status,
+            plan_code: normalizedPlanCode,
+            billing_status: subscriptionPayload.billing_status,
+            owner_email: normalizedOwnerEmail,
+            source_request_id: request?.id || null
+          },
+          created_by: session.user.id
+        })
+        .select("*")
+        .maybeSingle();
+
+      if (eventError) {
+        throw eventError;
+      }
+
+      if (subscriptionEvent) {
+        setCompanySubscriptionEvents((current) => [subscriptionEvent, ...current]);
+      }
+    }
+
+    await seedCompanyServicePack(createdCompany.id, normalizedBusinessType, []);
+
+    const ownerAccessResult = await ensureOwnerAccessForEmail(createdCompany, {
+      ownerEmail: normalizedOwnerEmail,
+      ownerName: ownerName || `${normalizedCompanyName} owner`,
+      createdNote: `Owner login создан автоматически из ${formatPlatformSourceLabel(sourceLabel)}`,
+      reusedNote: "Аккаунт уже существовал, owner привязан к компании"
+    });
+
+    if (ownerAccessResult?.item) {
+      setStarterAccessByCompany((current) => ({
+        ...current,
+        [createdCompany.id]: [ownerAccessResult.item, ...(current[createdCompany.id] || [])].slice(0, 6)
+      }));
+    }
+
+    return {
+      company: createdCompany,
+      subscription: createdSubscription,
+      ownerAccessResult
+    };
   }
 
   async function createCompanyFromDemoRequest(requestId) {
@@ -16847,14 +23102,14 @@ function ProtectedApp({ session, onSignOut }) {
       const billingPeriod = commerceSnapshot.billing || "monthly";
       const recommendedPlanCode = storefrontPlanToCompanyPlan[storefrontPlanId] || "starter";
       const recommendedPlanConfig = getStorefrontPlanConfig(storefrontPlanId, billingPeriod);
-      const monthlyPrice =
-        recommendedPlanConfig?.price && recommendedPlanConfig.price !== "Free"
-          ? Number(recommendedPlanConfig.price.replace("€", "").replace(",", ".").trim())
-          : 0;
       const ownerEmail = String(commerceSnapshot.ownerEmail || "").trim().toLowerCase();
       const isFastFreeMonth = billingPeriod === "free_month";
       const trialDays = billingPeriod === "free_month" ? 30 : 7;
       const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString();
+      const monthlyPrice =
+        recommendedPlanConfig?.price && recommendedPlanConfig.price !== "Free"
+          ? Number(recommendedPlanConfig.price.replace("€", "").replace(",", ".").trim())
+          : 0;
       const initialNotes = [
         `Storefront handoff: ${formatStorefrontPlanLabel(storefrontPlanId)} / ${formatDemoBillingPeriod(billingPeriod)}`,
         request.phone ? `Контакт: ${request.phone}` : "",
@@ -16865,85 +23120,22 @@ function ProtectedApp({ session, onSignOut }) {
       ]
         .filter(Boolean)
         .join(" | ");
-
-      const companyPayload = {
-        name: companyName,
-        slug: makeUniqueCompanySlug(companyName, companies),
-        is_demo: false,
-        business_type: request.business_type || "detailing",
-        contact_phone: request.phone?.trim() || null,
-        contact_email: ownerEmail || null,
-        plan_code: recommendedPlanCode,
-        status: isFastFreeMonth ? "active" : "paused"
-      };
-
-      const { data: createdCompany, error: companyError } = await supabase
-        .from("companies")
-        .insert(companyPayload)
-        .select("id, name, slug, is_demo, business_type, status, contact_phone, contact_email, plan_code, created_at")
-        .maybeSingle();
-
-      if (companyError) {
-        throw companyError;
-      }
-
-      if (!createdCompany?.id) {
-        throw new Error("Не удалось создать компанию из заявки.");
-      }
-
-      const { data: createdSubscription, error: subscriptionError } = await supabase
-        .from("company_subscriptions")
-        .insert({
-          company_id: createdCompany.id,
-          plan_code: recommendedPlanCode,
-          billing_status: "trial",
-          price_monthly: Number.isFinite(monthlyPrice) ? monthlyPrice : null,
-          trial_ends_at: trialEndsAt,
-          notes: initialNotes || null
-        })
-        .select("*")
-        .maybeSingle();
-
-      if (subscriptionError) {
-        throw subscriptionError;
-      }
-
-      if (createdSubscription?.id) {
-        const { data: subscriptionEvent, error: eventError } = await supabase
-          .from("company_subscription_events")
-          .insert({
-            company_id: createdCompany.id,
-            subscription_id: createdSubscription.id,
-            event_type: "created",
-            note: "Подписка создана из storefront demo-request.",
-            payload: {
-              status: isFastFreeMonth ? "active" : "paused",
-              plan_code: recommendedPlanCode,
-              billing_status: "trial",
-              billing_period: billingPeriod,
-              price_monthly: Number.isFinite(monthlyPrice) ? monthlyPrice : null,
-              trial_ends_at: trialEndsAt,
-              owner_email: ownerEmail || null,
-              requested_role: commerceSnapshot.role || null,
-              requested_team_size: commerceSnapshot.teamSize || null,
-              requested_locations_count: commerceSnapshot.locations || null,
-              source_request_id: request.id
-            },
-            created_by: session.user.id
-          })
-          .select("*")
-          .maybeSingle();
-
-        if (eventError) {
-          throw eventError;
-        }
-
-        if (subscriptionEvent) {
-          setCompanySubscriptionEvents((current) => [subscriptionEvent, ...current]);
-        }
-      }
-
-      await seedCompanyServicePack(createdCompany.id, createdCompany.business_type || request.business_type || "detailing", []);
+      const { company: createdCompany, ownerAccessResult } = await bootstrapPlatformCompany({
+        companyName,
+        ownerEmail,
+        ownerName: String(request?.name || "").trim() || `${companyName} owner`,
+        planCode: recommendedPlanCode,
+        billingType: isFastFreeMonth ? "automatic" : "manual",
+        businessType: request.business_type || "detailing",
+        contactPhone: request.phone?.trim() || null,
+        sourceLabel: "storefront demo-request",
+        request,
+        companyStatus: isFastFreeMonth ? "active" : "paused",
+        subscriptionBillingStatus: "trial",
+        priceMonthly: Number.isFinite(monthlyPrice) ? monthlyPrice : null,
+        trialEndsAt,
+        notes: initialNotes || null
+      });
 
       const requestStatus = isFastFreeMonth
         ? "connected"
@@ -16979,17 +23171,13 @@ function ProtectedApp({ session, onSignOut }) {
         setPlatformDemoRequests((current) => current.map((item) => (item.id === request.id ? updatedRequest : item)));
       }
 
-      const ownerAccessResult = await ensureOwnerAccessForCompany(createdCompany, request);
       const starterAccessEntries = await ensureStarterCoverageFromRequest(
         createdCompany,
         request,
         commerceSnapshot,
         billingPeriod
       );
-      const accessItems = [
-        ...(ownerAccessResult?.item ? [ownerAccessResult.item] : []),
-        ...starterAccessEntries
-      ];
+      const accessItems = starterAccessEntries;
 
       if (accessItems.length) {
         setStarterAccessByCompany((current) => ({
@@ -16999,9 +23187,6 @@ function ProtectedApp({ session, onSignOut }) {
       }
 
       await loadData(null);
-      setActiveView("companies");
-      setCompanyMode("paid");
-      setFocusedCompanyId(createdCompany.id);
       const createdRoleLabels = starterAccessEntries
         .map((item) => roleLabels[item.role] || item.role)
         .filter(Boolean)
@@ -17019,12 +23204,48 @@ function ProtectedApp({ session, onSignOut }) {
           ? "Компания, стартовый trial, пакет услуг и owner login созданы из owner lead."
           : "Компания, стартовый trial и пакет услуг созданы из owner lead."
       );
-      return true;
+      return {
+        company: createdCompany,
+        request: updatedRequest || request,
+        ownerAccessResult,
+        starterAccessEntries
+      };
     } catch (createError) {
       setError(createError.message || "Не удалось создать компанию из демо-заявки.");
       return false;
     } finally {
       setDemoRequestSavingId(null);
+    }
+  }
+
+  async function createPlatformCompany(input) {
+    setCompanyCreating(true);
+    setError("");
+    setSaveMessage("");
+
+    try {
+      const companyName = String(input?.name || "").trim();
+      const ownerEmail = String(input?.owner_email || "").trim().toLowerCase();
+      const planCode = input?.plan_code || "starter";
+      const billingType = input?.billing_type || "manual";
+
+      const { company } = await bootstrapPlatformCompany({
+        companyName,
+        ownerEmail,
+        planCode,
+        billingType,
+        businessType: "detailing",
+        sourceLabel: "creator platform companies"
+      });
+
+      await loadData(null);
+      setSaveMessage("Компания создана");
+      return company;
+    } catch (createError) {
+      setError(createError.message || "Не удалось создать компанию.");
+      return null;
+    } finally {
+      setCompanyCreating(false);
     }
   }
 
@@ -17236,10 +23457,17 @@ function ProtectedApp({ session, onSignOut }) {
 
     const company = companies.find((item) => item.id === companyId) || null;
     if (company?.name) {
-      setSaveMessage(`Полный launch bundle закрыт для ${company.name}: active, billing, service pack и стартовые доступы готовы.`);
+      setSaveMessage(`Полный пакет запуска закрыт для ${company.name}: компания активирована, режим оплаты выставлен, услуги загружены и стартовые доступы готовы.`);
     }
 
     return true;
+  }
+
+  function openLeadFromDashboard(leadId) {
+    if (leadId) {
+      setSelectedLeadId(leadId);
+    }
+    navigate("/leads");
   }
 
   async function applyPlatformLaunchBundle(companyId, options = {}) {
@@ -17310,10 +23538,7 @@ function ProtectedApp({ session, onSignOut }) {
   }
 
   const defaultRoute = isPlatformAdmin ? "/platform" : permissions.nav[0] || "/dashboard";
-  const leadsEmptyMessage =
-    role === "detailer"
-      ? "Назначенных заявок пока нет. Как только менеджер назначит работу, она появится здесь."
-      : "Пока нет заявок. Создайте первую, и pipeline заполнится автоматически.";
+  const leadsEmptyMessage = "Пока нет заявок";
 
   if (loading) {
     return <div className="loading-screen">Загружаем систему...</div>;
@@ -17341,6 +23566,12 @@ function ProtectedApp({ session, onSignOut }) {
       activeCompanyId={activeCompanyId}
       onCompanyChange={handleCompanyChange}
     >
+      <SEOHead
+        title={pageHead.title}
+        description={pageHead.description}
+        canonicalPath={location.pathname || "/app"}
+        robots={pageHead.robots}
+      />
       {error ? <div className="notice notice-error">{error}</div> : null}
       {saveMessage ? <div className="notice notice-success">{saveMessage}</div> : null}
       {!isPlatformAdmin && currentCompanyIsReadOnly ? <div className="notice notice-error">{currentCompanyReadOnlyMessage}</div> : null}
@@ -17374,6 +23605,8 @@ function ProtectedApp({ session, onSignOut }) {
               onApplyPlatformFullLaunchBundle={applyPlatformFullLaunchBundle}
               onCreatePlatformStarterAccess={createPlatformStarterAccess}
               onCreatePlatformStarterBundle={createPlatformStarterBundle}
+              onCreatePlatformCompany={createPlatformCompany}
+              platformCompanyCreating={companyCreating}
             />
           }
         />
@@ -17386,22 +23619,30 @@ function ProtectedApp({ session, onSignOut }) {
                 <DashboardPage
                   metrics={metrics}
                   leads={visibleLeads}
+                  teamProfiles={teamProfiles}
                   businessType={currentCompany?.business_type || "detailing"}
-                  onOpenLead={setSelectedLeadId}
+                  onOpenLead={openLeadFromDashboard}
+                  onUpdateStatus={updateLeadStatus}
+                  statusSavingId={statusSavingId}
                 />
               ) : role === "manager" ? (
                 <ManagerDashboardPage
                   metrics={metrics}
                   leads={visibleLeads}
+                  teamProfiles={teamProfiles}
                   businessType={currentCompany?.business_type || "detailing"}
-                  onOpenLead={setSelectedLeadId}
+                  onOpenLead={openLeadFromDashboard}
+                  onUpdateStatus={updateLeadStatus}
+                  statusSavingId={statusSavingId}
                 />
               ) : (
                 <DetailerDashboardPage
                   metrics={metrics}
                   leads={visibleLeads}
+                  attachments={visibleAttachments}
                   businessType={currentCompany?.business_type || "detailing"}
-                  onOpenLead={setSelectedLeadId}
+                  onOpenLead={openLeadFromDashboard}
+                  createLeadAttachment={createLeadAttachment}
                 />
               )
             }
@@ -17499,38 +23740,65 @@ export default function App() {
   const location = useLocation();
   const [session, setSession] = useState(null);
   const [booting, setBooting] = useState(true);
-  const isMarketingHomeRoute = location.pathname === "/";
-  const isMarketingCatalogRoute = location.pathname === "/catalog" || location.pathname === "/features";
-  const isMarketingPricingRoute = location.pathname === "/pricing";
-  const isMarketingBlogRoute = location.pathname === "/blog" || location.pathname === "/demo";
-  const legalPageMatch = /^\/(site-policy|terms|privacy|cookies)$/.exec(location.pathname);
+  const normalizedPathname =
+    location.pathname && location.pathname !== "/" ? location.pathname.replace(/\/+$/, "") || "/" : location.pathname;
+  const isMarketingHomeRoute = normalizedPathname === "/";
+  const catalogSlugMatch = /^\/catalog\/([^/]+)$/.exec(normalizedPathname);
+  const catalogSlug = catalogSlugMatch ? decodeURIComponent(catalogSlugMatch[1]) : "";
+  const cityPage = marketingCityPages[catalogSlug] || null;
+  const isMarketingCatalogRoute = normalizedPathname === "/catalog" || normalizedPathname === "/features";
+  const isMarketingJobsRoute = normalizedPathname === "/jobs";
+  const isMarketingCityRoute = Boolean(cityPage);
+  const isMarketingPricingRoute = normalizedPathname === "/pricing";
+  const isMarketingBlogRoute = normalizedPathname === "/blog" || normalizedPathname === "/demo";
+  const blogPostMatch = /^\/blog\/([^/]+)$/.exec(normalizedPathname);
+  const blogPostSlug = blogPostMatch ? decodeURIComponent(blogPostMatch[1]) : "";
+  const isMarketingBlogPostRoute = Boolean(blogPostSlug);
+  const legalPageMatch = /^\/(site-policy|terms|privacy|cookies)$/.exec(normalizedPathname);
   const legalPageKey = legalPageMatch?.[1] || "";
   const isMarketingLegalRoute = Boolean(legalPageKey);
-  const isLoginRoute = location.pathname === "/login";
-  const isPublicRequestRoute = location.pathname === "/request";
-  const isPublicCompanyRoute = /^\/s\/[^/]+$/.test(location.pathname);
-  const isPublicStatusRoute = /^\/status\/[^/]+$/.test(location.pathname);
-  const publicStatusToken = isPublicStatusRoute ? location.pathname.split("/status/")[1] : "";
+  const isLoginRoute = normalizedPathname === "/login";
+  const isMobileRoute = normalizedPathname === "/mobile" || normalizedPathname.startsWith("/mobile/");
+  const isPublicRequestRoute = normalizedPathname === "/request";
+  const isPublicCompanyRoute = /^\/s\/[^/]+$/.test(normalizedPathname);
+  const isCatalogCompanyRoute = Boolean(catalogSlug) && !isMarketingCityRoute;
+  const isPublicStatusRoute = /^\/status\/[^/]+$/.test(normalizedPathname);
+  const publicStatusToken = isPublicStatusRoute ? normalizedPathname.split("/status/")[1] : "";
   const isPublicRoute =
     isMarketingHomeRoute ||
     isMarketingCatalogRoute ||
+    isMarketingJobsRoute ||
+    isMarketingCityRoute ||
     isMarketingPricingRoute ||
     isMarketingBlogRoute ||
+    isMarketingBlogPostRoute ||
     isMarketingLegalRoute ||
     isLoginRoute ||
     isPublicCompanyRoute ||
+    isCatalogCompanyRoute ||
     isPublicRequestRoute ||
     isPublicStatusRoute;
 
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (mounted) {
-        setSession(data.session);
-        setBooting(false);
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (mounted) {
+          setSession(data.session);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setSession(null);
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setBooting(false);
+        }
+      });
 
     const {
       data: { subscription }
@@ -17544,6 +23812,13 @@ export default function App() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute("content", "#14c7a0");
+    }
+  }, [normalizedPathname]);
 
   async function handleSignOut() {
     await supabase.auth.signOut();
@@ -17561,12 +23836,24 @@ export default function App() {
     return <MarketingFeaturesPage session={session} />;
   }
 
+  if (isMarketingJobsRoute) {
+    return <MarketingJobsPage session={session} />;
+  }
+
+  if (isMarketingCityRoute) {
+    return <MarketingFeaturesPage session={session} cityPage={cityPage} />;
+  }
+
   if (isMarketingPricingRoute) {
     return <MarketingPricingPage session={session} />;
   }
 
   if (isMarketingBlogRoute) {
     return <MarketingDemoPage session={session} />;
+  }
+
+  if (isMarketingBlogPostRoute) {
+    return <MarketingBlogPostPage session={session} slug={blogPostSlug} />;
   }
 
   if (isMarketingLegalRoute) {
@@ -17581,16 +23868,24 @@ export default function App() {
     return <LoginPage onAuthenticated={setSession} />;
   }
 
-  if (isPublicRequestRoute) {
-    return <PublicRequestPage isAuthenticated={Boolean(session)} />;
+  if (isMobileRoute) {
+    return (
+      <Suspense fallback={<div className="loading-screen">Загружаем мобильное приложение...</div>}>
+        <MobileAppRouter session={session} />
+      </Suspense>
+    );
   }
 
-  if (isPublicCompanyRoute) {
-    return <PublicCompanyPage />;
+  if (isPublicRequestRoute) {
+    return <MobilePublicRequestPage isAuthenticated={Boolean(session)} />;
+  }
+
+  if (isPublicCompanyRoute || isCatalogCompanyRoute) {
+    return <PublicCompanyPage session={session} />;
   }
 
   if (isPublicStatusRoute) {
-    return <PublicStatusPage token={publicStatusToken} />;
+    return <MobilePublicStatusPage token={publicStatusToken} />;
   }
 
   if (!session) {
