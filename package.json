@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/generate-seo-assets.mjs && vite build && node scripts/prerender-public-seo.mjs",
     "preview": "vite preview",
     "demo:flow": "node scripts/demo-flow.mjs",
     "public:flow": "node scripts/public-flow-check.mjs",
@@ -20,8 +20,10 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.53.0",
+    "i18next": "^26.3.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-i18next": "^17.0.8",
     "react-router-dom": "^7.6.2"
   },
   "devDependencies": {

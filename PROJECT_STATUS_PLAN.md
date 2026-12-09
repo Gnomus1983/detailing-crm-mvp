@@ -22,10 +22,16 @@ Current practical focus:
 
 Current onboarding checkpoint:
 - one non-demo owner lead is already created in creator flow
-- that lead is already moved from `company missing` to `manual billing`
+- that lead is already moved through `manual billing -> invoice sent -> paid confirmed`
 - company, trial, owner access, and service pack are already present
 - current remaining blocker is no longer company creation or starter team access
-- current remaining blocker is now only commercial close: `trial -> manual/paid`
+- first real payment is already confirmed
+- current remaining blocker is now only post-payment operational verification: active company, access, services, and real-world friction cleanup
+
+Current public client-app checkpoint:
+- public `/request` and `/status/:token` now open inside one coherent mobile-style client shell
+- client-facing surface is no longer just a raw public form; it now has stable `Home / Booking / Status / Profile` structure
+- the public request route was re-verified live after the redesign and still creates a real lead successfully
 
 We are not currently focused on:
 - another storefront redesign
@@ -71,6 +77,121 @@ Verified on creator/platform flow:
 Current remaining onboarding blockers:
 - move trial into paid close when commercial step starts
 
+## Creator / Platform Hardening Snapshot - 2026-06-26
+
+Verified and fixed after the first onboarding checkpoint:
+- creator/platform runtime crash from `activation.commerce` access is fixed
+- `Creator -> Демо-заявки` no longer crashes on missing `formatGoLiveReadiness`
+- creator companies screen no longer keeps `Detail CRM Demo Center` as an oversized static block
+- a fast company switcher was added so creator can move between companies without long scroll friction
+- company cards are now easier to select directly from the list
+- updated creator/platform UX was redeployed to the live site
+
+## Real Paid-Close Snapshot - 2026-06-26
+
+Verified on live onboarding:
+- `platform:real-onboarding` initially showed `North Bay Detailing Live` in `Manual billing`
+- `commercial_stage` was `Not started`
+- targeted `platform:paid-close` was run for slug `north-bay-detailing-live-888743`
+- billing moved from `trial` to `manual`
+- follow-up verification moved the company into `Ready / paid`
+- current `commercial_stage` is now `Manual prepared`
+
+Then advanced one more live commercial step:
+- `starter` first paid price was set to `29 EUR`
+- owner payment payload was recorded with `bank_transfer`
+- payment due date was set to `2026-06-29 18:00` local time
+- owner payment note was recorded in subscription event payload
+- live `invoice_sent` event was added
+- follow-up verification now shows `commercial_stage: Invoice sent`
+
+What remains after this step:
+- leave the company stable as the first real paid onboarding checkpoint
+
+## First Paid Confirmation Snapshot - 2026-06-27
+
+Verified on live onboarding:
+- first payment was confirmed for `North Bay Detailing Live`
+- company remained `active`
+- subscription billing moved from `manual` to `active`
+- live `payment_confirmed` subscription event was recorded
+- current paid price remains `29 EUR`
+- follow-up verification through `platform:real-onboarding` now shows:
+  - `queue: Ready / paid`
+  - `commercial_stage: Paid confirmed`
+  - `needs_action: 0`
+
+This means the first real onboarding is no longer blocked by billing confirmation.
+The next work is operational hardening after the first paid checkpoint, not another onboarding redesign.
+
+## Post-Payment Verification Snapshot - 2026-06-27
+
+Verified immediately after the paid switch:
+- `platform:qa` is green
+- `platform:qa:strict` is green
+- `North Bay Detailing Live` stays `active`
+- company subscription stays on:
+  - plan: `starter`
+  - billing: `active`
+  - price: `29 EUR`
+- owner access still exists
+- service pack is still attached and active after the paid switch
+
+Observed cleanup items after the first paid checkpoint:
+- duplicate active services were found in the company pack
+- duplicate commercial close events were found in subscription history
+
+So the next practical block is not "can we close the first payment?" anymore.
+The next practical block is "clean post-paid operational data and remove demo / duplication tails from the first real company."
+
+## Post-Paid Cleanup Snapshot - 2026-06-27
+
+Completed on live production data:
+- duplicate active services were removed from `North Bay Detailing Live`
+- the company now has one clean active service pack with `10` active services
+- redundant commercial history rows were removed so the billing sequence is now:
+  - `created`
+  - `manual_prepared`
+  - `invoice_sent`
+  - `payment_confirmed`
+- `North Bay Detailing Live` remains:
+  - `status: active`
+  - `plan_code: starter`
+  - `billing_status: active`
+  - `price_monthly: 29 EUR`
+- `platform:qa:strict` stayed green after cleanup
+
+Preventive hardening added in code:
+- service-pack seeding now reads fresh DB services before inserting, so repeated package actions do not clone the same pack again
+- creator paid actions now stop duplicate `manual_prepared / invoice_sent / payment_confirmed` writes when the commercial stage is already closed
+- these guard fixes were redeployed to the live site
+
+This means the first real paid company is now in a much cleaner state for manual verification.
+The next work can move up one level: manual whole-company verification and then broader product cleanup, not this same paid-close tail again.
+
+## Client App Hardening Snapshot - 2026-06-27
+
+Verified on live client-facing flow:
+- public `/request` was rebuilt into a dark navy mobile web-app shell closer to the intended client product
+- the client shell now has 4 persistent tabs:
+  - `Home`
+  - `Booking`
+  - `Status`
+  - `Profile`
+- `Home` now carries the storefront role: hero CTA, showcase image, service preview cards
+- `Booking` now carries the request role: 4-step pills, stronger selected states, compact summary strip
+- `Status` now carries the trust role: clearer timeline, photos, progress and review block
+- `Profile` now carries the self-service role: request summary, quick actions and client-safe labels
+- bare `/request` no longer dies on an unconfigured company state; a default demo-company fallback now opens a usable client surface
+- low-contrast text issues on dark service cards were fixed
+- live public request creation was re-checked after the redesign and still succeeds through:
+  - `https://vivid-kettle-zdyw.here.now/request`
+- latest verified live result after the redesign:
+  - lead created
+  - client created
+  - status token created
+  - `alert_status: sent`
+
 Observed operational blocker during this pass:
 - creator-side auth signup hit Supabase email rate limiting while trying to auto-create extra starter accounts
 - because of that, owner was created, but manager/master auto-creation did not finish in the same pass
@@ -79,6 +200,181 @@ Applied product fix after that finding:
 - owner-first `free_month` onboarding is now treated as a valid first launch mode
 - creator flow no longer treats missing `manager/master` as a blocking condition for that first owner-first launch
 - readiness now moves such companies into commercial close instead of keeping them stuck in launch prep
+
+## Public i18n Snapshot - 2026-06-29
+
+Completed on the public storefront layer:
+- full public `ru / ro` language switching is now wired through `i18next`
+- selected language is detected from browser / query param and persisted in `localStorage`
+- public header and login now expose a visible language switcher
+- public pages now switch live between Russian and Romanian for:
+  - home
+  - catalog
+  - pricing
+  - blog
+  - blog article page
+  - shared footer
+- public CTA links now preserve the selected language instead of dropping users back to default Russian
+- SEO language layer was added:
+  - `html lang`
+  - canonical per page
+
+## Internal UI Alignment Snapshot - 2026-06-30
+
+Completed on the internal cabin layer without touching Supabase / RLS architecture:
+- `/platform` was already restructured into the creator-first surface with 3 practical views:
+  - `Сегодня`
+  - `Компании`
+  - `Лиды и продажи`
+- `/login` is now aligned with the same blue / white public palette:
+  - blue primary CTA
+  - same hero photo as the public site
+  - lighter shell and cleaned right-side media treatment
+- `/dashboard` owner view is no longer just metrics + finance:
+  - added visible `Моя команда`
+  - owner now sees manager cards and detailer workload cards from already loaded `teamProfiles + leads`
+  - no new queries were added
+- `/dashboard` manager view now includes `Загрузка мастеров`
+  - grouped from existing company-scoped leads by `assigned_to`
+  - no new queries were added
+- `/dashboard` detailer view was rebuilt into larger mobile-friendlier job cards
+  - today queue is now easier to use from the phone in the box
+  - active lead cards are clearer and larger
+- shared owner/manager/detailer visuals were brought closer to the current public blue-white design language
+- local `npm run build` is green after the `/login + /dashboard` internal UI pass
+
+Current internal product state:
+- data isolation / role architecture was left untouched
+- this step changed only JSX / Tailwind / global visual CSS
+- next internal work is no longer "invent new structure", but:
+  - visually finish any remaining old green / dark pockets in other internal screens
+  - then do targeted manual live verification per role on the deployed build
+  - `hreflang` alternates for `ru` and `ro`
+- build passes after the i18n rollout
+- updated public version is already redeployed to:
+  - `https://vivid-kettle-zdyw.here.now/`
+
+This means the public sales / SEO layer is no longer Russian-only.
+The next language work, if needed later, is internal cabinet translation — not the public storefront.
+
+## Public Storefront / SEO Snapshot - 2026-06-29
+
+Completed on the public marketing layer:
+- public storefront pages were moved onto the new `Flow` visual structure without touching CRM / auth / role logic
+- `/catalog`, `/pricing` and `/blog` now share one hero pattern with the detailing photo background and reusable overlay component
+- public catalog cards were restored after the redesign regressions and now render live company data again
+- `/blog` is now filled with 9 real articles, category filters and non-empty featured / grid states
+- `/pricing` now has working plan selection and monthly / yearly switching logic
+- shared public SEO build-time generation is in place:
+  - prerendered meta tags
+  - canonical
+  - `hreflang`
+  - Open Graph
+  - Twitter cards
+  - `robots.txt`
+  - `sitemap.xml`
+- catalog ordering was tightened so `Кишинёв` appears first before the remaining cities
+
+This means the public storefront is no longer in temporary redesign state.
+It is now in a usable sellable shape and the next work should shift back to operational consistency, not more surface-only redesign.
+
+## Mobile Public Layout Snapshot - 2026-06-29
+
+Completed on the public mobile layer:
+- the broken two-column signup section `Запустите свой центр` was fixed and now stacks correctly into one column on phones
+- the PWA block now stacks correctly as `text -> phone` on small screens
+- the owner showcase block now stacks correctly as `copy -> dashboard`
+- horizontal overflow that made the whole site look squeezed inside mobile Safari was removed
+- public container widths now use the full browser width correctly on phones
+- the latest mobile storefront fixes were rebuilt and redeployed live
+
+This means the current remaining public work is no longer mobile emergency repair.
+
+## Creator Palette Alignment Snapshot - 2026-06-30
+
+Completed on the creator/public consistency layer:
+- `/platform` was brought much closer to the same blue-white palette already used on the public site
+- old green-heavy selected / active creator states were replaced with the same blue accent logic used in catalog and pricing
+- creator company switcher chips, company rows, preview surfaces and neutral action surfaces now sit on white / light-slate cards instead of the earlier mint-tinted layer
+- green was kept only where it still carries semantic success meaning, not as the default creator accent
+- build passes after the palette pass
+- updated creator styling was redeployed live
+
+This means the next creator work is no longer "make it feel like one product visually" at the palette level.
+The next real creator work can move into:
+- company-by-company public catalog cleanup
+- or the deeper `/platform` structural cleanup from the separate creator-panel brief
+
+## Final Cleanup Verification Snapshot - 2026-06-29
+
+Completed on the live operational layer:
+- `npm run build` passes clean
+- `npm run test:smoke` passes with `19 / 19`
+- `npm run platform:qa` is green
+- `npm run platform:qa:strict` is green
+- explicit public flow verification with `VITE_PUBLIC_COMPANY_SLUG=detail-crm-demo npm run public:flow` is green at the edge layer
+- the leftover QA demo request `Structured Auto Service QA` was archived instead of left in the active creator queue
+- current creator queue now effectively contains:
+  - one archived QA request
+  - one real connected owner request for `North Bay Detailing Live`
+- no demoish client rows were found in live `clients`
+- no demoish lead rows were found in live `leads`
+
+This closes the old "verify clean CRM after demo cleanup" tail.
+The next work should move forward from cleanup into the next commercial / operational block, not back into demo hygiene again.
+The next correct block is system verification across the real role surfaces.
+
+## Operational QA Realignment Snapshot - 2026-06-29
+
+Completed after the storefront wave:
+- `npm run test:smoke` is green after the latest public/storefront changes
+- creator routing is still confirmed to land on `/platform`
+- owner routing is still confirmed to land inside the company dashboard surface
+- manager routing and manager restrictions are still confirmed by smoke
+- dedicated `MASTER_TEST_*` credentials are now wired for the real `detailer` user
+- master/detailer routing is now also confirmed by smoke
+- owner CRM lead card is now smoke-verified against the client `/status/:token` surface
+- manager CRM lead card is now smoke-verified against the client `/status/:token` surface
+- master/detailer CRM lead card is now smoke-verified against the client `/status/:token` surface
+- smoke was re-aligned for public i18n routes so `/leads?lang=ru` no longer creates false failures
+
+Important regression found and fixed:
+- public catalog seed companies were being counted by `platform:qa` as if they were broken onboarding companies
+- because of that, `platform:qa:strict` turned red even though the real operational companies were healthy
+- the QA report now separates:
+  - `catalog_only_companies`
+  - real operational companies
+
+After this fix:
+- `npm run platform:qa` is green
+- `npm run platform:qa:strict` is green
+- build still passes
+
+This means the project is again aligned around the real operational truth, not mixed with storefront seeding noise.
+
+## Public Company / Repeat Visit UX Closure - 2026-06-29
+
+Completed on the remaining customer-facing path tails:
+- public company page now loads customer-visible gallery/proof photos from live request attachments when they exist
+- public company hero now shows the active company state more explicitly, not only the name and niche
+- public company page now has a compact summary layer for services, prices and trust signals
+- when there are no public attachments yet, the company page now falls back to a clean proof/trust block instead of an empty gap
+- lead detail card now shows an explicit repeat-visit CRM reminder summary right under the quick `30 / 60 / 90 days` buttons
+- follow-up wording now makes it obvious whether the reminder is overdue, today, tomorrow or later
+- build passes after these last `/s/:slug` and repeat-visit UX closures
+
+This means the old "remaining `/s/:slug` tails" and "repeat-visit reminder visibility tails" are no longer the active blocker.
+The next work should move above this layer again.
+
+## Status Wording Consistency Pass - 2026-06-29
+
+Completed on the CRM status layer:
+- detailed stage options now derive their wording from the same business-type-aware status formatter
+- status-change timeline events now persist the same visible labels that users see in badges and controls
+- status save messages now use the same wording instead of the old generic fallback layer
+- build passes after the status wording cleanup
+
+This means the old cross-surface wording mismatch is no longer an active tail.
 
 ## What Is Already Done
 
@@ -97,9 +393,9 @@ Applied product fix after that finding:
 
 ### 1. Clean System Check
 
-- [ ] verify creator / owner / manager / master access
-- [ ] verify clean CRM after demo cleanup
-- [ ] verify no old demo requests block the current flow
+- [x] verify creator / owner / manager / master access
+- [x] verify clean CRM after demo cleanup
+- [x] verify no old demo requests block the current flow
 
 ### 2. One Fresh Request From Zero
 
@@ -120,9 +416,9 @@ Applied product fix after that finding:
 
 ### 4. Data Consistency Across Surfaces
 
-- [ ] owner
-- [ ] manager
-- [ ] master
+- [x] owner
+- [x] manager
+- [x] master
 - [x] client status page
 
 Must match on:
@@ -132,6 +428,8 @@ Must match on:
 - [x] amount
 - [x] payment
 - [x] photos
+- [x] selected CRM request persists after refresh inside the same company scope
+- [x] status wording is aligned through one shared visible label layer
 
 ### 5. Public Company Page
 
@@ -165,13 +463,22 @@ Must match on:
 - [x] create real owner lead
 - [x] convert into company
 - [x] allow owner-first free-month launch without blocking on manager/master
-- [ ] send manual billing
-- [ ] confirm payment
-- [ ] leave company active with team/services/access ready
+- [x] send manual billing
+- [x] confirm payment
+- [x] leave company active with team/services/access ready
 
 ### 9. Payment Layer After First Paid Clients
 
 - [ ] keep manual billing now
+
+## Immediate Next Block
+
+The next correct practical block after the storefront / mobile wave is:
+- keep the role-by-role verification block closed and stable
+- keep the public company + repeat-visit UX closure stable after the latest fixes
+- then move into the next operational consistency tails, not another public-page redesign
+
+Only after that:
 - [ ] after first live paid onboardings choose local Moldova acquiring path
 - [ ] only then expand online payment strategy
 
@@ -718,6 +1025,7 @@ What is happening now:
 - the architecture is now formally documented
 - QA is now formally closed
 - UI polish and demo cleanup are complete
+- storefront frontend has now been re-based again onto the exported Flow design direction for `/`, `/catalog`, `/pricing`, and `/blog`
 - hardening remains active in parallel
 - the next step is commercial readiness, storefront freeze, and first real demo conversations
 - smoke suite is green again (`9/9 passed`) after aligning QA with the current storefront + `/login` routing
@@ -755,13 +1063,221 @@ The current real stage is:
 Immediate practical next move:
 
 1. freeze the current MVP state
-2. keep one clean production demo path
-3. finish activation/subscription flow from storefront lead into creator control
-4. run hard multi-company QA
-5. only then deepen SaaS structure for first real paying companies
+2. keep one clean production demo path on top of the new storefront layer
+3. do one more careful storefront/frontend polish pass screen by screen
+4. only then return to activation/subscription flow from storefront lead into creator control
+5. after that run hard multi-company QA and deepen SaaS structure for first real paying companies
+
+## 15. Latest Storefront Frontend Redesign - 2026-06-28
+
+What changed:
+
+- the main public storefront screens were reworked to match the new Flow export direction:
+  - `/`
+  - `/catalog`
+  - `/pricing`
+  - `/blog`
+- navigation, hero composition, catalog cards, pricing cards, blog grid, and footer were rebuilt into one cleaner visual language
+- the exported `hero-car.png` asset is now used in live storefront hero
+- the center-connection form remains live, but is now embedded into the newer storefront layer instead of the previous generic landing layout
+
+What this means:
+
+- the current active frontend move is no longer “invent a storefront”
+- the current active frontend move is “polish and finish the new storefront layer carefully”
+- cabinet redesign for creator / owner / manager / master is intentionally postponed until this public layer is stable
+
+Next frontend-specific step:
+
+1. review spacing, card density, and CTA hierarchy across the 4 public pages
+2. decide where catalog cards should open `/request` directly and where they should open `/s/:slug`
+3. bring `/s/:slug` into the same visual system
+4. only then start cabinet redesign
+
+## 16. Public Storefront Detail Layer Locked In - 2026-06-29
+
+What changed:
+
+- the public storefront now uses one shared public shell with a unified dark footer and one floating scroll-to-top button across the public pages
+- `/catalog` was moved away from hardcoded-only cards and now prefers live public company data from `companies`, with service / review aggregation layered on top when available
+- a new public catalog detail route `/catalog/:slug` was added without breaking the existing `/s/:slug` compatibility route
+- the public company page was rebuilt into the same light Flow-style visual language:
+  - hero cover
+  - location / category / review badges
+  - live service list with `from` pricing when available
+  - contact block
+  - map link
+  - booking CTA
+- the home page received the exported PWA-style install section in the requested left-copy / right-phone layout
+- live deploy was updated again on `https://vivid-kettle-zdyw.here.now/`
+
+What this means:
+
+- the storefront is no longer blocked on structural frontend work for `/`, `/catalog`, `/pricing`, `/blog`, and the public center detail layer
+- the active storefront work is now QA / content verification, not another blind redesign pass
+- creator / owner / manager / master cabinet redesign still stays intentionally after the public layer is manually checked
+
+Next frontend-specific step:
+
+1. manually open and verify every real company card in `/catalog`
+2. check which companies still need stronger real photos / location copy / category cleanup
+3. only after this storefront QA, move to cabinet redesign
 
 ## 13. Resume Prompt For Future Codex Session
 
 If continuing later on another computer, use this context:
 
-"Open the project `detailing-crm-mvp-main`. Read `PROJECT_HANDOFF.md`, `PROJECT_STATUS_PLAN.md`, `NEXT_TASKS.md`, `CODEX_PACKAGE/PACKAGE_INDEX.md`, and `CODEX_PACKAGE/MASTER_EXECUTION_ROADMAP_2026-06-03.md`. This is a detailing CRM MVP built with React + Vite + Supabase. The architecture has shifted away from `n8n-first` toward `Supabase + Edge Functions + Cron`. Internal CRM works, public intake works live, automation works live, role QA has already been verified through a single-user path, and the next active priorities are: strengthen the UX / visual system, strengthen the public-facing product layer, build onboarding and usage documentation, make QA/testing discipline explicit, keep safety/hardening active, and finalize the sales demo layer. Keep the product narrow, sellable, and MVP-level. Do not turn it into a large universal CRM." 
+"Open the project `detailing-crm-mvp-main`. Read `PROJECT_HANDOFF.md`, `PROJECT_STATUS_PLAN.md`, `NEXT_TASKS.md`, `CODEX_PACKAGE/PACKAGE_INDEX.md`, and `CODEX_PACKAGE/MASTER_EXECUTION_ROADMAP_2026-06-03.md`. This is a detailing CRM MVP built with React + Vite + Supabase. The architecture has shifted away from `n8n-first` toward `Supabase + Edge Functions + Cron`. Internal CRM works, public intake works live, automation works live, role QA has already been verified through a single-user path, and the next active priorities are: strengthen the UX / visual system, strengthen the public-facing product layer, build onboarding and usage documentation, make QA/testing discipline explicit, keep safety/hardening active, and finalize the sales demo layer. Keep the product narrow, sellable, and MVP-level. Do not turn it into a large universal CRM."
+
+## Public Marketing Frontend Snapshot - 2026-06-29
+
+Verified in code and redeployed live:
+- blog `/blog` now uses 9 editorial cards with per-article gradient covers and inline SVG icons instead of plain placeholders
+- featured blog card and grid cards now render stronger visual covers without external images
+- pricing `/pricing` now supports real card selection state on click
+- billing toggle now switches monthly/yearly values correctly:
+  - `Free: €0`
+  - `Pro: €6.25 -> €5.00 yearly`
+  - `Business: €12.50 -> €10.00 yearly`
+- selected pricing card now shows clear active state and `Выбрано ✓` CTA label
+- public center cards on home and `/catalog` now use stronger fallback visuals when a real storage photo is missing:
+  - type-based gradient
+  - sedan SVG silhouette
+  - center initials badge
+- public card hover / shadow / image height were unified to a cleaner catalog presentation
+- frontend build passed and this public layer was redeployed live
+
+Current public-frontend next step:
+- visual/browser QA on live pages and then move from marketing polish into cabinet-layer redesign (`creator / owner / manager / master`)
+
+## Real Public Company Verification Snapshot - 2026-06-29
+
+Verified after the storefront public-page pass:
+
+- browser automation opened all live active public company pages from `/catalog`
+- current live public directory renders `10` company cards from the real `companies` table
+- the earlier demo-routing bug was fixed:
+  - real slugs now resolve to their own live company first
+  - marketing demo aliases are used only as fallback when no real company exists for that slug
+- confirmed fixed examples:
+  - `detail-brothers`
+  - `fast-lane-wash`
+- booking CTA on those pages now points to the real public intake route:
+  - `/request?company_slug=detail-brothers`
+  - `/request?company_slug=fast-lane-wash`
+- public company pages no longer perform anon direct reads from `attachments`, so the repeated browser `401` noise on every center page is gone
+- build passed again after the fix
+
+Remaining honest gap:
+
+- some real companies still rely on weak storefront metadata fallbacks for city / district copy
+- example: `North Bay Detailing Live` still shows `Молдова` instead of a stronger location layer
+- this is no longer a routing bug or runtime bug; it is now content / metadata cleanup company by company
+
+Correct next move:
+
+1. manually review each real company public card and detail page
+2. strengthen city / district / category copy where fallback content is still generic
+3. decide whether public proof photos should come from a safe RPC/view instead of direct `attachments`
+4. only after that move to cabinet redesign
+
+## Real Catalog Content Cleanup Snapshot - 2026-06-30
+
+Closed in code for the current public storefront layer:
+
+- the public catalog directory now excludes the internal demo center from live public cards:
+  - `detail-crm-demo`
+- real public company metadata was strengthened slug-by-slug for the active catalog layer:
+  - `CleanLine`
+  - `Detail Brothers`
+  - `Fast Lane Wash`
+  - `Garage 24`
+  - `Aqua Pro`
+  - `Studio Glanz`
+  - `Boxberg`
+  - `Shine Lab`
+  - `North Bay Detailing Live`
+- this cleanup now feeds:
+  - stronger `city`
+  - stronger `district`
+  - stronger public tag sets
+  - stronger public hero / SEO copy on company pages
+- public storefront service rendering was hardened so obviously internal service names are no longer shown in public:
+  - `test`
+  - `demo`
+  - `onboarding`
+  - `qa`
+  - `internal`
+- this removes noisy tails such as internal onboarding services from catalog cards and public company pages
+- `North Bay Detailing Live` no longer falls back to the generic `Молдова` location layer in the public storefront
+- build passed cleanly again after the metadata cleanup
+
+What remains honest after this pass:
+
+- a browser-by-browser visual review of each real company card is still useful
+- public proof-gallery strategy is still intentionally unresolved:
+  - current direct anon `attachments` read stays removed
+  - future safe replacement should come from a public-safe RPC/view if needed
+
+## Mobile Public UX Snapshot - 2026-06-30
+
+Closed for the current public mobile layer:
+
+- the public language toggle now shows the target language instead of the active language:
+  - RU state shows `RO`
+  - RO state shows `RU`
+- the same toggle logic now works in both:
+  - desktop navbar
+  - mobile burger menu
+- the shared public hero component now uses one fixed mobile crop for:
+  - `/catalog`
+  - `/pricing`
+  - `/blog`
+- mobile hero background positioning was unified to one shared `center center` rule so the visible crop is no longer drifting page by page
+- build passed again and the refreshed public bundle was redeployed live
+
+This means the current mobile public layer is no longer blocked by:
+
+- wrong language-toggle semantics
+- inconsistent hero cropping across public marketing pages
+
+## Creator Platform Snapshot - 2026-06-30
+
+Closed in code for the current `/platform` restructuring pass:
+
+- the creator workspace now stays on one simplified top-level navigation:
+  - `Сегодня`
+  - `Компании`
+  - `Лиды и продажи`
+- the top creator shell was reduced to the intended operator view:
+  - short creator header
+  - compact attention counters
+  - one clean tab strip
+- the `Сегодня` tab was cut down to the practical founder morning layer:
+  - 4 KPI cards for MRR / paying companies / payment risk / upcoming renewals
+  - 3 action cards for billing, active lead, and new storefront leads
+  - one dense cross-company table with status, billing, amount, and quick action
+- billing states in the compact company table were aligned into explicit chips:
+  - `active`
+  - `manual`
+  - `trial`
+  - `paused`
+  - `past_due`
+- the active creator CTA buttons inside the current `/platform` flow were moved away from the older green-primary usage where it clashed with the public/dashboard blue system:
+  - save lead status
+  - open CRM
+  - creator-side CRM disabled CTA
+- the company preview inside `Компании` was reduced from one long flat button wall into 3 grouped operator sections:
+  - `Запуск`
+  - `Биллинг`
+  - `Доступ`
+- the old duplicate legacy creator render tail was isolated out of the live `/platform` path, so the creator page now renders from one active simplified branch instead of overlapping old and new UI fragments
+- build passed cleanly again after the `/platform` pass
+
+What remains honest after this creator pass:
+
+- `/platform` still needs one live visual QA pass under creator auth in browser
+- next major cabinet blocks are still open:
+  - `/login`
+  - `/dashboard`
+  - manager / master alignment

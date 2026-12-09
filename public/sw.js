@@ -1,4 +1,4 @@
-const CACHE_NAME = "detail-crm-pwa-v4";
+const CACHE_NAME = "detail-crm-pwa-v5";
 const APP_SHELL = ["/", "/request", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

@@ -33,6 +33,8 @@ create table if not exists public.companies (
     check (status in ('active', 'paused', 'archived')),
   business_type text not null default 'detailing'
     check (business_type in ('detailing', 'car_wash', 'tire_service')),
+  city text,
+  description text,
   contact_phone text,
   contact_email text,
   timezone text not null default 'Europe/Chisinau',

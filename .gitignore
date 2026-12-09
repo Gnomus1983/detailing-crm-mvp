@@ -11,3 +11,23 @@ tmp-ui-check-auth/
 tmp-ui-check-polish/
 .herenow/
 supabase/.temp/
+# --- перенос на ThinkPad 09.12 ---
+.env.*
+!.env.example
+!.env.sample
+.dev.vars
+.wrangler/
+.cache/
+.next/cache/
+__pycache__/
+.venv/
+venv/
+*.log
+*.mov
+*.MOV
+*.mkv
+*.avi
+KLYUCHI*
+.npm-cache/
+npm-cache/
+output/playwright/

@@ -1,3 +1,4 @@
+const defaultPublicOrigins = ["https://vivid-kettle-zdyw.here.now"];
 const defaultLocalOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
 
 function normalizeOrigin(value: string | null | undefined) {
@@ -15,7 +16,7 @@ function getAllowedOrigins() {
     .filter(Boolean);
   const publicAppUrl = normalizeOrigin(Deno.env.get("PUBLIC_APP_URL") || "");
 
-  return [...new Set([publicAppUrl, ...configuredOrigins, ...defaultLocalOrigins].filter(Boolean))];
+  return [...new Set([publicAppUrl, ...configuredOrigins, ...defaultPublicOrigins, ...defaultLocalOrigins].filter(Boolean))];
 }
 
 export function buildCorsHeaders(request: Request) {

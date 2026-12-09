@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /platform
+Disallow: /creator
+Disallow: /api
+Sitemap: https://vivid-kettle-zdyw.here.now/sitemap.xml
